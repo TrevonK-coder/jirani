@@ -2,6 +2,8 @@
 
 **Your neighbourhood shops, delivered by their own boda.**
 
+**Live preview:** https://jirani.gladtobuild.tech (sample data, nothing is charged). Pushes to `main` deploy automatically on Vercel under Glad To Build.
+
 Jirani puts local shops (mama mboga, hardware, the estate duka) online, so people
 living deep inside big estates (starting with Eldoret) can order without walking
 2 km. Each shop has **its own trusted rider(s)**, so deliveries come from someone the
