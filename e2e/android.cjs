@@ -1,0 +1,144 @@
+// Drives the real Jirani Android app on an emulator (or a phone plugged in with
+// USB debugging) through customer → shop → rider, using Playwright's Android
+// support to reach inside the app's WebView. Saves screenshots of the real
+// phone screen to e2e/shots/.
+//
+//   adb install android/app/build/outputs/apk/debug/app-debug.apk
+//   node e2e/android.cjs
+const { _android } = require('playwright')
+const fs = require('fs')
+const path = require('path')
+
+const PKG = 'tech.gladtobuild.jirani'
+const KEY = 'jirani-demo-v4'
+const OUT = path.join(__dirname, 'shots')
+fs.mkdirSync(OUT, { recursive: true })
+
+const results = []
+const check = (name, ok, info = '') => {
+  results.push({ name, ok: !!ok, info })
+  console.log(`${ok ? 'PASS' : 'FAIL'}  ${name}${info ? '  · ' + info : ''}`)
+}
+
+;(async () => {
+  const [device] = await _android.devices()
+  if (!device) throw new Error('No Android device or emulator found (adb devices)')
+  console.log('Device:', device.model(), device.serial())
+  let n = 0
+  const shot = async (name) => {
+    await new Promise((r) => setTimeout(r, 600))
+    await device.screenshot({ path: path.join(OUT, `${String(++n).padStart(2, '0')}-${name}.png`) })
+  }
+
+  // Location: allow it up front and put the phone in Eldoret (Elgon View).
+  await device.shell(`pm grant ${PKG} android.permission.ACCESS_FINE_LOCATION`).catch(() => {})
+  await device.shell(`pm grant ${PKG} android.permission.ACCESS_COARSE_LOCATION`).catch(() => {})
+  await device.shell(`am force-stop ${PKG}`)
+  await device.shell(`am start -n ${PKG}/.MainActivity`)
+
+  const webview = await device.webView({ pkg: PKG }, { timeout: 60000 })
+  const p = await webview.page()
+  const errors = []
+  p.on('pageerror', (e) => errors.push(e.message))
+  await p.waitForSelector('.role', { timeout: 60000 })
+  await shot('welcome')
+  check('App opens on the welcome screen', await p.locator('.role-customer').count())
+
+  // Customer
+  await p.locator('.role-customer').click()
+  await p.waitForSelector('.shop-card', { timeout: 30000 })
+  await p.waitForTimeout(6000) // map tiles
+  await shot('customer-home')
+  check('Map shows (WebGL works)', await p.locator('.maplibregl-canvas').count())
+
+  // Demo setup: a saved customer, and Chebet's own rider offline so the pool is used.
+  await p.evaluate((k) => {
+    const s = JSON.parse(localStorage.getItem(k))
+    s.profile = { name: 'Faith Chebet', phone: '0712345678', estate: 'Elgon View', landmark: 'Blue gate next to AIC church' }
+    s.riders = s.riders.map((r) => (r.id === 'rider-juma' ? { ...r, online: false } : r))
+    localStorage.setItem(k, JSON.stringify(s))
+  }, KEY)
+  await p.reload()
+  await p.waitForSelector('.shop-card', { timeout: 30000 })
+  await p.locator('.shop-card', { hasText: 'Chebet' }).first().click()
+  await p.waitForTimeout(2500)
+  for (let i = 0; i < 5; i++) await p.locator('.add-btn:not([disabled])').nth(0).click()
+  await shot('shop-page')
+  await p.locator('.basket-bar').click()
+  await p.getByText('Go to checkout').click()
+  await p.waitForTimeout(3000)
+  await shot('checkout')
+
+  // "My location" inside the real Android app
+  await p.locator('button.address').click()
+  await p.waitForTimeout(1500)
+  await p.locator('.locate-btn').click()
+  await p.waitForTimeout(8000)
+  const locMsg = (await p.locator('.hint-text').allInnerTexts()).join(' ')
+  await shot('my-location')
+  check('"My location" works', /Found you|outside Eldoret/.test(locMsg), locMsg.slice(0, 80))
+  await p.getByRole('button', { name: 'Save address' }).click()
+  await p.waitForTimeout(800)
+
+  await p.locator('.bottom-cta button').click()
+  await p.waitForTimeout(1500)
+  await shot('mpesa-pending')
+  await p.waitForTimeout(6000)
+  let s = await p.evaluate((k) => JSON.parse(localStorage.getItem(k)), KEY)
+  check('Order placed and paid by (demo) M-Pesa', s.orders.length === 1 && s.orders[0].paymentStatus === 'paid', s.orders[0]?.mpesaRef)
+  await shot('mpesa-paid')
+
+  // Shop
+  await p.evaluate(() => {
+    localStorage.setItem('jirani-role', 'shop')
+    localStorage.setItem('jirani-my-shop', 'shop-chebet')
+  })
+  await p.reload()
+  await p.waitForSelector('.m-order', { timeout: 30000 })
+  await shot('shop-new-order')
+  await p.getByRole('button', { name: 'Accept order' }).click()
+  await p.getByText('Active').first().click()
+  await p.waitForTimeout(800)
+  await shot('shop-pool-offer')
+  await p.locator('.pool-offer').click()
+  await p.waitForTimeout(800)
+  s = await p.evaluate((k) => JSON.parse(localStorage.getItem(k)), KEY)
+  check('Pool rider assigned', s.orders[0].dispatch === 'pool', s.orders[0].riderId)
+
+  // Rider
+  await p.evaluate((id) => {
+    localStorage.setItem('jirani-role', 'rider')
+    localStorage.setItem('jirani-me-rider', id)
+  }, s.orders[0].riderId)
+  await p.reload()
+  await p.waitForTimeout(5000)
+  await shot('rider-job')
+  await p.getByRole('button', { name: /picked it up/i }).click()
+  await p.waitForTimeout(800)
+  await p.getByRole('button', { name: /Mark as delivered/i }).click()
+  await p.waitForTimeout(1000)
+  await shot('rider-delivered')
+  s = await p.evaluate((k) => JSON.parse(localStorage.getItem(k)), KEY)
+  check('Delivered, 7% fee booked', s.orders[0].status === 'delivered' && s.ledger.some((t) => t.kind === 'commission'))
+
+  // Shop fees
+  await p.evaluate(() => localStorage.setItem('jirani-role', 'shop'))
+  await p.reload()
+  await p.waitForSelector('.pass-card', { timeout: 30000 })
+  await p.locator('.pass-card').click()
+  await p.waitForTimeout(800)
+  await shot('shop-fees')
+
+  // Leave the app on the home screen to show the icon
+  await device.shell('input keyevent KEYCODE_HOME')
+  await shot('android-home')
+
+  check('No JavaScript errors in the app', errors.length === 0, errors.join(' | ').slice(0, 200))
+  fs.writeFileSync(path.join(OUT, 'results.json'), JSON.stringify({ device: device.model(), results, errors }, null, 2))
+  await device.close()
+  process.exit(results.every((r) => r.ok) ? 0 : 1)
+})().catch(async (e) => {
+  console.error('FAILED:', e.message)
+  fs.writeFileSync(path.join(OUT, 'results.json'), JSON.stringify({ results, fatal: e.message }, null, 2))
+  process.exit(1)
+})

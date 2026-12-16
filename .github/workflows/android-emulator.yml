@@ -1,0 +1,73 @@
+# Installs the Jirani Android app on an Android emulator (a virtual phone, like
+# Android Studio's), clicks through customer → shop → rider with e2e/android.cjs,
+# and publishes the phone screenshots on the "emulator-test" pre-release.
+# Run it from GitHub → Actions → "Android emulator test" → Run workflow.
+name: Android emulator test
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  emulator:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - uses: gradle/actions/setup-gradle@v4
+
+      - name: Build the app
+        run: |
+          npm ci
+          npm run build
+          npx cap sync android
+          cd android && (./gradlew assembleDebug --no-daemon || (sleep 20 && ./gradlew assembleDebug --no-daemon))
+
+      - name: Playwright (drives the app's WebView over adb; no browser download)
+        env:
+          PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: '1'
+        run: npm i --no-save playwright
+
+      - name: Allow the emulator to use hardware acceleration
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      - name: Run on an Android 14 emulator
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot
+          script: |
+            adb install -r android/app/build/outputs/apk/debug/app-debug.apk
+            adb shell settings put secure location_mode 3
+            adb emu geo fix 35.2745 0.4855
+            node e2e/android.cjs
+
+      - name: Publish screenshots
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          ls e2e/shots || exit 0
+          gh release delete emulator-test --yes --cleanup-tag 2>/dev/null || true
+          gh release create emulator-test e2e/shots/* --prerelease --title "Android emulator test" \
+            --notes "Emulator run ${{ github.run_number }} on ${GITHUB_SHA::7}: screenshots from a virtual Android 14 phone."
