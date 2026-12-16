@@ -4,7 +4,7 @@ import { etaLabel, isActive, ksh, statusLabel, useStore } from '../../store'
 import type { Shop, ShopCategory } from '../../types'
 import { Icon } from '../../ui/Icon'
 import { ShopsMap } from '../../ui/Map'
-import { CATEGORIES, ShopCover } from '../../ui/visuals'
+import { CATEGORIES, ShopCover, coverPhotos } from '../../ui/visuals'
 import { AddressSheet } from './AddressSheet'
 import type { CustomerNav } from './CustomerApp'
 
@@ -25,6 +25,11 @@ export default function Home({ nav }: { nav: CustomerNav }) {
     for (const it of store.items) if (it.popular) (m[it.shopId] ??= []).push(it.emoji)
     return m
   }, [store.items])
+  const photosFor = useMemo(() => {
+    const m: Record<string, string[]> = {}
+    for (const s of store.shops) m[s.id] = coverPhotos(store.items.filter((i) => i.shopId === s.id))
+    return m
+  }, [store.items, store.shops])
 
   const shops = store.shops
     .filter((s) => cat === 'all' || s.category === cat)
@@ -97,7 +102,7 @@ export default function Home({ nav }: { nav: CustomerNav }) {
           <div className="hscroll">
             {fastest.map((s) => (
               <button key={s.id} className="mini-shop" onClick={() => nav.openShop(s.id)}>
-                <ShopCover category={s.category} emojis={emojisFor[s.id] ?? []} />
+                <ShopCover category={s.category} emojis={emojisFor[s.id] ?? []} images={photosFor[s.id]} />
                 <b>{s.name}</b>
                 <small>
                   <Icon name="clock" size={13} /> {etaLabel(s)}
@@ -131,7 +136,7 @@ export default function Home({ nav }: { nav: CustomerNav }) {
             <ShopsMap here={store.here} shops={shops} selected={picked} onSelect={setPicked} className="shops-map-canvas" />
             {pickedShop ? (
               <div className="map-card">
-                <ShopCard shop={pickedShop} emojis={emojisFor[pickedShop.id] ?? []} onOpen={() => nav.openShop(pickedShop.id)} compact />
+                <ShopCard shop={pickedShop} emojis={emojisFor[pickedShop.id] ?? []} images={photosFor[pickedShop.id]} onOpen={() => nav.openShop(pickedShop.id)} compact />
               </div>
             ) : (
               <p className="map-hint">
@@ -142,7 +147,7 @@ export default function Home({ nav }: { nav: CustomerNav }) {
         ) : (
           <div className="shop-list">
             {shops.map((s) => (
-              <ShopCard key={s.id} shop={s} emojis={emojisFor[s.id] ?? []} onOpen={() => nav.openShop(s.id)} />
+              <ShopCard key={s.id} shop={s} emojis={emojisFor[s.id] ?? []} images={photosFor[s.id]} onOpen={() => nav.openShop(s.id)} />
             ))}
           </div>
         )}
@@ -153,11 +158,11 @@ export default function Home({ nav }: { nav: CustomerNav }) {
   )
 }
 
-export function ShopCard({ shop, emojis, onOpen, compact }: { shop: Shop; emojis: string[]; onOpen: () => void; compact?: boolean }) {
+export function ShopCard({ shop, emojis, images, onOpen, compact }: { shop: Shop; emojis: string[]; images?: string[]; onOpen: () => void; compact?: boolean }) {
   return (
     <button className={`shop-card ${shop.isOpen ? '' : 'is-closed'} ${compact ? 'compact' : ''}`} onClick={onOpen}>
       <div className="shop-card-cover">
-        <ShopCover category={shop.category} emojis={emojis} closed={!shop.isOpen} />
+        <ShopCover category={shop.category} emojis={emojis} images={images} closed={!shop.isOpen} />
         {!shop.isOpen && <span className="closed-tag">Closed · opens {shop.hours.split('–')[0].trim()}</span>}
         <span className="eta-tag">{shop.isOpen ? etaLabel(shop) : 'Closed'}</span>
       </div>

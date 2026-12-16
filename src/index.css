@@ -720,3 +720,43 @@ b { font-weight: 700; }
 .where-label u { color: var(--brand-ink); text-decoration: none; }
 .shop-card.compact .shop-card-body b { font-size: 1rem; }
 .shop-card.compact .shop-card-body { padding: 12px 14px; }
+
+/* ==========================================================================
+   Product photos (Wikimedia Commons, credits in docs/PHOTO_CREDITS.md).
+   ItemImage shows the photo, or the emoji when an item has none.
+   ========================================================================== */
+.item-img { display: grid; place-items: center; overflow: hidden; flex: none; line-height: 1; }
+.item-img > img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.item-img.has-photo { background: var(--bg); }
+
+/* shop page tiles: photo fills the square, buttons sit on top */
+.tile-pic > .item-img-tile { position: absolute; inset: 0; border-radius: inherit; }
+.tile-pic > .item-img-tile.has-photo { filter: none; font-size: inherit; }
+.tile-pic > .item-img-tile.has-photo::after { content: ''; position: absolute; inset: 0; border-radius: inherit; box-shadow: inset 0 0 0 1px rgb(0 0 0 / 0.05); pointer-events: none; }
+.tile-pic > .item-img-tile.has-photo + .add-btn { box-shadow: 0 2px 10px rgb(0 0 0 / 0.25); }
+.tile-pic > .item-img-tile.has-photo ~ .tile-stepper .stepper { box-shadow: 0 2px 10px rgb(0 0 0 / 0.2); }
+.tile-out .tile-pic > .item-img-tile.has-photo { filter: grayscale(1); opacity: 0.5; }
+
+/* 48px list pictures (basket, search, shop inventory) */
+.line-pic.item-img.has-photo { box-shadow: inset 0 0 0 1px var(--line); }
+
+/* small round thumbnails in order lines, packing lists and rider chips */
+.item-img-thumb { display: inline-grid; width: 28px; height: 28px; border-radius: 50%; vertical-align: middle; background: var(--bg); font-size: 1rem; margin: -3px 2px -2px 0; }
+.pack-list .item-img-thumb { width: 34px; height: 34px; margin: 0; font-size: 1.2rem; }
+.job-chip { display: inline-flex; align-items: center; gap: 6px; }
+.job-chip .item-img-thumb { width: 24px; height: 24px; margin: -2px 0 -2px -4px; font-size: 0.9rem; }
+
+/* shop covers made of product photos */
+.cover-photos { display: grid; grid-template-columns: repeat(3, 1fr); gap: 2px; }
+.cover-photos .cover-ph { width: 100%; height: 100%; min-width: 0; min-height: 0; object-fit: cover; display: block; }
+.cover-photos.cover-n2 { grid-template-columns: 1fr 1fr; }
+.cover-photos.cover-n1 { grid-template-columns: 1fr; }
+.cover-photos.cover-lg.cover-n3 { grid-template-columns: 1.35fr 1fr; grid-template-rows: 1fr 1fr; }
+.cover-photos.cover-lg.cover-n3 .cover-ph0 { grid-row: 1 / span 2; }
+.mini-shop .cover-photos.cover-n3 { grid-template-columns: 1.2fr 1fr; grid-template-rows: 1fr 1fr; }
+.mini-shop .cover-photos.cover-n3 .cover-ph0 { grid-row: 1 / span 2; }
+.shop-card.compact .cover-photos { grid-template-columns: 1fr; }
+.shop-card.compact .cover-photos .cover-ph:not(.cover-ph0) { display: none; }
+
+.photo-credit { padding-top: 0; }
+.photo-credit a { color: inherit; text-decoration: underline; text-underline-offset: 2px; }

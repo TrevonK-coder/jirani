@@ -1,6 +1,7 @@
 import { ksh, subtotal, useStore } from '../../store'
 import { Icon } from '../../ui/Icon'
 import { AppBar, Empty, Stepper } from '../../ui/kit'
+import { ItemImage, photoOf } from '../../ui/ItemImage'
 import type { CustomerNav } from './CustomerApp'
 
 export default function BasketPage({ nav }: { nav: CustomerNav }) {
@@ -50,7 +51,7 @@ export default function BasketPage({ nav }: { nav: CustomerNav }) {
       <div className="card lines">
         {lines.map((l) => (
           <div className="line" key={l.itemId}>
-            <span className="line-pic">{l.emoji}</span>
+            <ItemImage image={photoOf(l)} emoji={l.emoji} name={l.name} className="line-pic" />
             <div className="grow">
               <b>{l.name}</b>
               <small>

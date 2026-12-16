@@ -114,19 +114,32 @@ export const seedShops: Shop[] = [
   },
 ]
 
+// Item ids that have a product photo at public/img/items/<id>.webp (Wikimedia Commons,
+// free licences; credits in docs/PHOTO_CREDITS.md). Anything else falls back to its emoji.
+const PHOTOS = new Set<string>([
+  /*PHOTOS*/
+])
+
+/** Photo path for a seeded item id. Also covers items and order lines saved on this phone before photos existed. */
+export const itemPhoto = (id: string) => (PHOTOS.has(id) ? `img/items/${id}.webp` : undefined)
+
 const mk =
   (shopId: string) =>
-  (section: string, name: string, unit: string, price: number, emoji: string, opts: { out?: boolean; popular?: boolean } = {}): Item => ({
-    id: `${shopId}-${name.toLowerCase().replace(/[^a-z0-9]+/g, '-')}`,
-    shopId,
-    section,
-    name,
-    unit,
-    price,
-    emoji,
-    inStock: !opts.out,
-    popular: opts.popular,
-  })
+  (section: string, name: string, unit: string, price: number, emoji: string, opts: { out?: boolean; popular?: boolean } = {}): Item => {
+    const id = `${shopId}-${name.toLowerCase().replace(/[^a-z0-9]+/g, '-')}`
+    return {
+      id,
+      shopId,
+      section,
+      name,
+      unit,
+      price,
+      emoji,
+      image: itemPhoto(id),
+      inStock: !opts.out,
+      popular: opts.popular,
+    }
+  }
 
 const w = mk('shop-wanjiku')
 const b = mk('shop-baraka')

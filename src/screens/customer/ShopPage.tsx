@@ -3,7 +3,8 @@ import { etaLabel, ksh, useStore } from '../../store'
 import type { Item } from '../../types'
 import { Icon } from '../../ui/Icon'
 import { Stepper, useToast } from '../../ui/kit'
-import { CATEGORIES, ShopCover } from '../../ui/visuals'
+import { CATEGORIES, ShopCover, coverPhotos } from '../../ui/visuals'
+import { ItemImage, photoOf } from '../../ui/ItemImage'
 import { SpotMap } from '../../ui/Map'
 import { googleDirections } from '../../geo'
 import type { CustomerNav } from './CustomerApp'
@@ -71,7 +72,7 @@ export default function ShopPage({ shopId, nav }: { shopId: string; nav: Custome
         </button>
       </div>
 
-      <ShopCover category={shop.category} emojis={items.filter((i) => i.popular).map((i) => i.emoji)} size="lg" closed={!shop.isOpen} />
+      <ShopCover category={shop.category} emojis={items.filter((i) => i.popular).map((i) => i.emoji)} images={coverPhotos(items)} size="lg" closed={!shop.isOpen} />
 
       <div className="shop-info">
         <span className="tag" style={{ background: cat.tint, color: cat.deep }}>
@@ -143,7 +144,7 @@ function ItemTile({ item, qty, disabled, onQty }: { item: Item; qty: number; dis
   return (
     <div className={`tile ${out ? 'tile-out' : ''} ${qty ? 'tile-in' : ''}`}>
       <div className="tile-pic">
-        <span>{item.emoji}</span>
+        <ItemImage image={photoOf(item)} emoji={item.emoji} name={item.name} size="tile" />
         {out ? (
           <span className="tile-badge">Imeisha</span>
         ) : qty ? (
