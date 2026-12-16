@@ -4,6 +4,8 @@
 
 **Live preview:** https://jirani.gladtobuild.tech (sample data, nothing is charged). Pushes to `main` deploy automatically on Vercel under Glad To Build.
 
+**Going live in Kenya:** see [docs/LAUNCH_PLAN.md](docs/LAUNCH_PLAN.md).
+
 **Also here: Jirani Nipeleke**, the rides app (boda, tuk-tuk, car, van): https://nipeleke.gladtobuild.tech. See [docs/NIPELEKE.md](docs/NIPELEKE.md).
 
 Jirani puts local shops (mama mboga, hardware, the estate duka) online, so people
