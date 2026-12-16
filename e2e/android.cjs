@@ -80,6 +80,9 @@ const check = (name, ok, info = '') => {
   let p = await connect()
   /** Close and reopen the app (each person uses their own phone, so start fresh). */
   const relaunch = async () => {
+    // Background the app first so the WebView saves its storage to disk, like a real phone does.
+    adb('shell input keyevent KEYCODE_HOME')
+    await new Promise((r) => setTimeout(r, 5000))
     adb(`shell am force-stop ${PKG}`)
     await new Promise((r) => setTimeout(r, 2000))
     adb(`shell am start -W -n ${PKG}/.MainActivity`)
