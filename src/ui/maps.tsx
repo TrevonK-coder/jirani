@@ -12,10 +12,10 @@ import { CATEGORIES } from './visuals'
 
 const dark = () => window.matchMedia?.('(prefers-color-scheme: dark)').matches
 const styleUrl = () => `https://tiles.openfreemap.org/styles/${dark() ? 'dark' : 'liberty'}`
-const BRAND = '#0b7a47'
-const ll = (p: LatLng): [number, number] => [p.lng, p.lat]
+export const BRAND = '#0b7a47'
+export const ll = (p: LatLng): [number, number] => [p.lng, p.lat]
 
-function useMap(opts: { center: LatLng; zoom: number; interactive?: boolean }) {
+export function useMap(opts: { center: LatLng; zoom: number; interactive?: boolean }) {
   const ref = useRef<HTMLDivElement>(null)
   const [map, setMap] = useState<maplibregl.Map | null>(null)
   const [failed, setFailed] = useState(false)
@@ -57,7 +57,7 @@ function useMap(opts: { center: LatLng; zoom: number; interactive?: boolean }) {
   return { ref, map, failed }
 }
 
-function el(className: string, html: string, label?: string) {
+export function el(className: string, html: string, label?: string) {
   const d = document.createElement('div')
   d.className = className
   d.innerHTML = html
@@ -74,7 +74,7 @@ const homePin = () => el('map-pin home', '<span><i>🏠</i></span>', 'Your drop-
 const riderPin = () => el('map-pin rider', '<span><i>🏍️</i></span>', 'Rider')
 const youDot = () => el('map-you', '', 'You')
 
-function MapFrame({ refEl, failed, className, children }: { refEl: React.RefObject<HTMLDivElement | null>; failed: boolean; className?: string; children?: React.ReactNode }) {
+export function MapFrame({ refEl, failed, className, children }: { refEl: React.RefObject<HTMLDivElement | null>; failed: boolean; className?: string; children?: React.ReactNode }) {
   return (
     <div className={`map-frame ${className ?? ''}`}>
       <div ref={refEl} className="map-canvas" />

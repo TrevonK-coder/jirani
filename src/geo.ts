@@ -207,6 +207,31 @@ export function streetOnly(place: string | undefined, estate: string) {
   return trimmed === estate || /^Near /.test(trimmed) ? '' : trimmed
 }
 
+/** Search real places around Eldoret by name (OpenStreetMap). */
+export async function searchPlaces(q: string): Promise<{ name: string; sub: string; lat: number; lng: number }[]> {
+  const query = q.trim()
+  if (query.length < 3) return []
+  const k = 'search:' + query.toLowerCase()
+  const stored = readCache<{ name: string; sub: string; lat: number; lng: number }[]>(k)
+  if (stored) return stored
+  try {
+    const u = `https://nominatim.openstreetmap.org/search?q=${encodeURIComponent(query)}&format=jsonv2&limit=8&countrycodes=ke&viewbox=35.15,0.62,35.42,0.38&bounded=1&addressdetails=1`
+    const r = await fetch(u, { headers: { 'Accept-Language': 'en' } })
+    if (!r.ok) return []
+    const j = (await r.json()) as { name?: string; display_name: string; lat: string; lon: string; address?: Record<string, string> }[]
+    const out = j.map((x) => {
+      const a = x.address ?? {}
+      const name = x.name || x.display_name.split(',')[0]
+      const sub = [a.road, a.neighbourhood || a.suburb || a.quarter, a.city || a.town || 'Eldoret'].filter((v) => v && v !== name).slice(0, 2).join(', ')
+      return { name, sub, lat: +(+x.lat).toFixed(6), lng: +(+x.lon).toFixed(6) }
+    })
+    writeCache(k, out)
+    return out
+  } catch {
+    return []
+  }
+}
+
 // ---------- links ----------
 
 /** Turn-by-turn in Google Maps, for riders. */

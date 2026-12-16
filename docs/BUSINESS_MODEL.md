@@ -45,7 +45,7 @@ If 20% of passes are refunded: ≈ KSh 312,000.
 
 ---
 
-## Jirani Rides (separate product idea)
+## Jirani Nipeleke (rides)
 
 Same model for transport: **drivers pay a daily pass instead of commission**, priced by vehicle.
 
@@ -56,7 +56,10 @@ Same model for transport: **drivers pay a daily pass instead of commission**, pr
 | Car (taxi) | KSh 300 |
 | Van / pickup | KSh 400 |
 
-Recommendation: build it as a **separate app and repo** that shares accounts, the M-Pesa
-integration, and the daily pass/guarantee engine with Jirani, rather than adding it to this app.
+Drivers keep 100% of fares; passengers pay them directly. Fares and the full flow are in [NIPELEKE.md](NIPELEKE.md).
+
+The prototype is a **second app in this repo** (`nipeleke.html`, its own address) that shares the map, design
+kit, and later accounts, M-Pesa and the daily pass/guarantee engine with Jirani. It can move to its own repo
+if the team prefers.
 Ride-hailing in Kenya is regulated by NTSA, so check the current rules for ride-hailing
 platforms and driver/vehicle licensing with a lawyer before launch.

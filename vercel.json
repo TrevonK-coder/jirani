@@ -1,0 +1,7 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "rewrites": [
+    { "source": "/", "has": [{ "type": "host", "value": "nipeleke.gladtobuild.tech" }], "destination": "/nipeleke.html" },
+    { "source": "/nipeleke", "destination": "/nipeleke.html" }
+  ]
+}

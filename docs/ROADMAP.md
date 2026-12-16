@@ -21,6 +21,11 @@
 - Shops map on Home, shop location map, route on checkout, live tracking map, rider route + Google Maps navigation
 - See MAPS.md for data sources and what to change before launch
 
+## v0.3.1: Jirani Nipeleke rides prototype ✅
+- Passenger app: drag-the-pin pickup, place search, fares for boda / tuk-tuk / car / van, request, live trip map, trip PIN, rating
+- Driver app: daily pass by vehicle, online switch, trip offers, PIN to start, directions, earnings
+- Same real map; own address nipeleke.gladtobuild.tech. See NIPELEKE.md
+
 ## v0.4: Real backend (pilot-ready)
 - [ ] Agree on architecture with the team (review the friend's proposal)
 - [ ] Phone number + OTP login (Africa's Talking or Supabase phone auth)
@@ -31,6 +36,7 @@
 - [ ] Rider app shares live GPS; customer map follows the real boda (`rider_locations`)
 - [ ] Delivery radius per shop and distance-based delivery fee
 - [ ] Move routing and street lookups off the free community servers (see MAPS.md)
+- [ ] Nipeleke: driver sign-up with document checks, live driver GPS, matching on the server
 
 ## v0.5: Payments
 - [ ] Daily pass via M-Pesa STK push, refunds via B2C (or free next-day pass)

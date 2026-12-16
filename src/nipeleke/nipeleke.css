@@ -1,0 +1,178 @@
+/* ==========================================================================
+   Jirani Nipeleke: rides. Same kit as Jirani; ink and taxi-yellow accents.
+   ========================================================================== */
+
+:root { --np-ink: #111814; --np-sun: #ffc23d; --np-panel-r: 26px; }
+
+/* ---------- welcome ---------- */
+.np-welcome .brand-name { color: var(--ink); }
+.np-welcome .brand-name b { color: var(--amber); }
+.np-mark { background: var(--np-ink); color: var(--np-sun); }
+.role-icon.np-role-ride { background: var(--np-ink); color: var(--np-sun); }
+@media (prefers-color-scheme: dark) { .role-icon.np-role-ride, .np-mark { background: var(--np-sun); color: var(--np-ink); } }
+
+/* ---------- full-screen map layout ---------- */
+.np-app { position: relative; height: 100dvh; overflow: hidden; }
+.np-map { position: absolute; inset: 0; }
+.np-map .maplibregl-ctrl-bottom-right, .np-map .maplibregl-ctrl-bottom-left { bottom: auto; top: 70px; }
+
+.np-top { position: absolute; top: 0; left: 0; right: 0; z-index: 5; display: flex; gap: 10px; align-items: center; padding: calc(12px + env(safe-area-inset-top)) 12px 0; pointer-events: none; }
+.np-top > * { pointer-events: auto; }
+.np-fab { width: 46px; height: 46px; border-radius: 50%; background: var(--surface); color: var(--ink); display: grid; place-items: center; box-shadow: var(--shadow-lg); flex: none; }
+.np-fab:active { transform: scale(0.94); }
+.np-fab .spinner { border-color: var(--line); border-top-color: var(--ink); }
+.np-locate { position: absolute; right: 12px; top: calc(70px + env(safe-area-inset-top)); z-index: 5; }
+.np-pill { flex: 1; display: flex; align-items: center; gap: 10px; background: var(--surface); border-radius: 16px; padding: 8px 14px; box-shadow: var(--shadow-lg); min-height: 46px; }
+.np-pill small { display: block; font-size: 0.72rem; line-height: 1.2; }
+.np-pill b { display: flex; align-items: center; gap: 4px; font-size: 0.92rem; line-height: 1.25; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.np-pill-fare { font-weight: 800; font-size: 0.92rem; background: var(--sun-soft); padding: 4px 9px; border-radius: 9px; white-space: nowrap; }
+
+.np-dot { width: 10px; height: 10px; flex: none; display: inline-block; }
+.np-dot.from { border-radius: 50%; background: var(--brand); box-shadow: 0 0 0 3px color-mix(in srgb, var(--brand) 25%, transparent); }
+.np-dot.to { border-radius: 2px; background: var(--ink); }
+
+/* bottom panel over the map */
+.np-panel { position: absolute; left: 0; right: 0; bottom: 0; z-index: 6; background: var(--surface); border-radius: var(--np-panel-r) var(--np-panel-r) 0 0; padding: 6px 16px calc(14px + env(safe-area-inset-bottom)); box-shadow: 0 -8px 30px rgb(0 0 0 / 0.14); max-height: 78dvh; overflow-y: auto; animation: sheet-up 0.34s var(--ease); }
+.np-panel h2 { font-size: 1.2rem; font-weight: 800; letter-spacing: -0.01em; }
+.np-hello { font-weight: 700; color: var(--ink-2); margin: 4px 0 10px; }
+.np-notice { background: var(--sun-soft); border-radius: 12px; padding: 9px 12px; font-size: 0.88rem; font-weight: 600; margin-bottom: 10px; }
+.np-where { width: 100%; display: flex; align-items: center; gap: 12px; padding: 14px 14px; border-radius: 16px; background: var(--bg); font-weight: 800; font-size: 1.08rem; }
+.np-now { display: inline-flex; align-items: center; gap: 4px; background: var(--surface); padding: 5px 10px; border-radius: 999px; font-size: 0.8rem; font-weight: 700; box-shadow: var(--shadow); }
+.np-places { margin-top: 6px; }
+.np-place, .np-menu-link, .np-trip-row { width: 100%; display: flex; align-items: center; gap: 12px; padding: 10px 2px; text-align: left; border-bottom: 1px solid var(--line); text-decoration: none; }
+.np-place:last-child, .np-trip-row:last-child { border-bottom: 0; }
+.np-place b, .np-menu-link b, .np-trip-row b { display: block; font-size: 0.95rem; line-height: 1.3; }
+.np-place small, .np-menu-link small, .np-trip-row small { display: block; line-height: 1.3; }
+.np-place-icon { width: 38px; height: 38px; border-radius: 12px; background: var(--bg); display: grid; place-items: center; font-size: 1.15rem; flex: none; }
+.np-km { white-space: nowrap; }
+.np-near { font-size: 0.82rem; color: var(--muted); margin-top: 8px; text-align: center; }
+
+/* pickup pin in the middle of the map */
+.np-pickpin { position: absolute; left: 50%; top: 50%; z-index: 3; pointer-events: none; width: 0; height: 0; }
+.np-pickpin span { position: absolute; left: -15px; top: -46px; width: 30px; height: 46px; transition: transform 0.18s var(--ease); }
+.np-pickpin span::before { content: ''; position: absolute; left: 0; top: 0; width: 30px; height: 30px; border-radius: 50%; background: var(--np-ink); box-shadow: 0 4px 10px rgb(0 0 0 / 0.3); }
+.np-pickpin span::after { content: ''; position: absolute; left: 10px; top: 10px; width: 10px; height: 10px; border-radius: 50%; background: var(--np-sun); }
+.np-pickpin::before { content: ''; position: absolute; left: -1.5px; top: -18px; width: 3px; height: 18px; background: var(--np-ink); border-radius: 2px; }
+.np-pickpin::after { content: ''; position: absolute; left: -5px; top: -3px; width: 10px; height: 6px; border-radius: 50%; background: rgb(0 0 0 / 0.25); }
+.np-pickpin.lifted span { transform: translateY(-10px); }
+@media (prefers-color-scheme: dark) { .np-pickpin span::before, .np-pickpin::before { background: #f2f5f2; } }
+
+/* map markers */
+.np-car { width: 34px; height: 34px; border-radius: 50%; background: var(--surface); display: grid; place-items: center; box-shadow: 0 2px 8px rgb(0 0 0 / 0.25); }
+.np-car i { font-style: normal; font-size: 18px; line-height: 1; }
+.np-stop { width: 18px; height: 18px; border: 4px solid #fff; box-shadow: 0 2px 6px rgb(0 0 0 / 0.35); }
+.np-stop.from { border-radius: 50%; background: var(--brand); }
+.np-stop.to { border-radius: 4px; background: #111814; }
+
+/* ---------- search ---------- */
+.np-search { min-height: 100dvh; background: var(--surface); }
+.np-search-head { position: sticky; top: 0; z-index: 2; display: flex; gap: 6px; align-items: flex-start; padding: calc(10px + env(safe-area-inset-top)) 12px 12px 4px; background: var(--surface); box-shadow: 0 6px 16px rgb(0 0 0 / 0.06); }
+.np-route-fields { display: flex; flex-direction: column; gap: 8px; }
+.np-field-row { display: flex; align-items: center; gap: 10px; background: var(--bg); border-radius: 12px; padding: 0 10px 0 14px; min-height: 46px; }
+.np-field-row input { flex: 1; border: 0; background: none; outline: none; padding: 12px 0; font-weight: 600; }
+.np-field-static { font-weight: 600; color: var(--ink-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.np-clear { width: 28px; height: 28px; border-radius: 50%; display: grid; place-items: center; background: var(--line); }
+.np-results { padding: 4px 16px 24px; }
+.np-results-h { font-size: 0.78rem; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); margin: 16px 0 4px; }
+
+/* ---------- choose a ride ---------- */
+.np-trip-meta { font-size: 0.9rem; color: var(--ink-2); margin: 2px 0 10px; }
+.np-vehicles { display: flex; flex-direction: column; gap: 4px; margin-bottom: 12px; }
+.np-vehicle { display: flex; align-items: center; gap: 12px; padding: 7px 12px; border-radius: 16px; border: 2px solid transparent; transition: all 0.15s; }
+.np-vehicle.on { border-color: var(--ink); background: var(--bg); }
+.np-vehicle.none { opacity: 0.5; }
+.np-vehicle b { display: block; font-size: 1rem; }
+.np-vehicle small { display: block; line-height: 1.3; }
+.np-seats { font-weight: 500; color: var(--muted); font-size: 0.85rem; }
+.np-v-emoji { font-size: 1.7rem; width: 42px; text-align: center; flex: none; }
+.np-fare { font-weight: 800; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.np-profile { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 12px; }
+.np-request { margin-top: 12px; }
+.np-fine { text-align: center; color: var(--muted); font-size: 0.78rem; margin-top: 8px; }
+
+/* ---------- ride in progress ---------- */
+.np-finding { display: flex; align-items: center; gap: 14px; margin: 6px 0 12px; }
+.np-radar { width: 56px; height: 56px; border-radius: 50%; display: grid; place-items: center; font-size: 1.7rem; background: var(--sun-soft); flex: none; animation: np-radar 1.5s infinite; }
+@keyframes np-radar { 0% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--np-sun) 70%, transparent); } 100% { box-shadow: 0 0 0 18px transparent; } }
+.np-bar { height: 4px; border-radius: 2px; background: var(--line); overflow: hidden; margin-bottom: 12px; }
+.np-bar span { display: block; height: 100%; width: 35%; background: var(--ink); border-radius: 2px; animation: np-slide 1.3s var(--ease) infinite; }
+@keyframes np-slide { from { transform: translateX(-100%); } to { transform: translateX(300%); } }
+.np-tripline { display: flex; flex-direction: column; gap: 6px; padding: 12px 14px; background: var(--bg); border-radius: 14px; margin-bottom: 12px; font-weight: 600; font-size: 0.92rem; }
+.np-tripline > div { display: flex; align-items: center; gap: 10px; }
+.np-status { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 4px; }
+.np-eta { background: var(--ink); color: var(--bg); font-weight: 800; padding: 6px 12px; border-radius: 12px; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.np-sub { font-size: 0.9rem; margin: 2px 0 12px; }
+.np-driver { width: 100%; display: flex; align-items: center; gap: 12px; padding: 12px; border-radius: 16px; background: var(--bg); text-align: left; }
+.np-driver b { display: block; }
+.np-driver small { display: block; line-height: 1.35; }
+.np-avatar { width: 44px; height: 44px; font-size: 1.1rem; background: var(--np-ink); color: var(--np-sun); flex: none; }
+.np-car-id { text-align: right; display: flex; flex-direction: column; align-items: flex-end; gap: 4px; }
+.np-car-id .plate { font-size: 0.88rem; }
+.np-pin { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 12px 0; padding: 12px 14px; border-radius: 16px; border: 2px dashed color-mix(in srgb, var(--np-sun) 80%, var(--line)); }
+.np-pin b, .np-pin small { display: block; }
+.np-pin-code { display: flex; gap: 5px; }
+.np-pin-code i { font-style: normal; font-weight: 800; font-size: 1.3rem; width: 30px; height: 40px; display: grid; place-items: center; background: var(--sun-soft); border-radius: 9px; font-variant-numeric: tabular-nums; }
+.np-actions { display: flex; gap: 10px; align-items: center; margin-top: 12px; }
+.np-actions .round-btn { background: var(--bg); }
+.np-demo { margin-top: 12px; }
+.np-progress { height: 6px; border-radius: 3px; background: var(--line); overflow: hidden; margin: 0 0 14px; }
+.np-progress span { display: block; height: 100%; background: var(--brand); border-radius: 3px; transition: width 1s linear; }
+
+.np-done { display: flex; flex-direction: column; align-items: center; text-align: center; gap: 4px; padding-top: 6px; }
+.np-done h2 { margin-top: 8px; }
+.np-pay { width: 100%; display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 14px; padding: 14px 16px; border-radius: 16px; background: var(--bg); text-align: left; }
+.np-pay-amt { font-size: 1.35rem; font-weight: 800; white-space: nowrap; }
+.np-rate-q { font-weight: 700; margin-top: 14px; }
+.np-stars { display: flex; gap: 6px; margin: 6px 0 14px; }
+.np-stars button { font-size: 2.1rem; line-height: 1; color: var(--line); transition: transform 0.12s, color 0.12s; }
+.np-stars button.on { color: var(--np-sun); }
+.np-stars button:active { transform: scale(1.2); }
+
+.np-trips { display: flex; flex-direction: column; }
+.np-menu-links { margin-top: 18px; border-top: 1px solid var(--line); }
+.np-menu-link { color: inherit; }
+.np-menu-foot { margin-top: 18px; }
+
+/* ---------- driver ---------- */
+.np-page { min-height: 100dvh; padding-bottom: 24px; }
+.np-explain { margin: 4px 16px 0; padding: 16px; border-radius: 18px; background: var(--np-ink); color: #fff; display: flex; flex-direction: column; gap: 6px; }
+.np-explain span { color: rgb(255 255 255 / 0.85); font-size: 0.9rem; }
+.np-pass-prices { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+.np-pass-prices span { background: rgb(255 255 255 / 0.1); border-radius: 999px; padding: 5px 10px; font-size: 0.82rem; }
+.np-pass-prices b { color: var(--np-sun); }
+.np-driver-list { display: flex; flex-direction: column; gap: 8px; padding: 0 16px; }
+.np-driver-list .np-driver { background: var(--surface); box-shadow: var(--shadow); }
+.np-online-tag { font-size: 0.75rem; font-weight: 700; padding: 4px 9px; border-radius: 999px; background: var(--line); color: var(--ink-2); }
+.np-online-tag.on { background: var(--brand-soft); color: var(--brand-ink); }
+
+.np-dhead { background: var(--np-ink); color: #fff; padding: calc(10px + env(safe-area-inset-top)) 12px 16px 4px; border-radius: 0 0 24px 24px; }
+.np-dhead .icon-btn { color: #fff; }
+.np-dhead b { display: block; font-size: 1.05rem; }
+.np-dhead small { color: rgb(255 255 255 / 0.75); }
+.np-dhead .np-avatar { background: var(--np-sun); color: var(--np-ink); }
+.np-online { display: flex; flex-direction: column; align-items: center; gap: 4px; }
+.np-online small { font-size: 0.72rem; font-weight: 700; }
+.np-pass-card { margin-top: 2px; }
+
+.np-dcard { margin: 14px 16px 0; background: var(--surface); border-radius: 22px; box-shadow: var(--shadow); overflow: hidden; }
+.np-dmap { height: 240px; }
+.np-dcard-body { padding: 14px 16px 16px; display: flex; flex-direction: column; gap: 10px; }
+.np-dcard-body b { font-size: 1rem; }
+.np-waiting { display: flex; align-items: center; gap: 10px; }
+.np-offer { box-shadow: 0 0 0 3px var(--np-sun), var(--shadow-lg); animation: pop 0.4s var(--ease); }
+.np-offer-fare { font-size: 1.5rem; font-weight: 800; }
+.np-offer-meta { color: var(--ink-2); font-size: 0.9rem; }
+.np-offer .np-tripline { margin-bottom: 0; }
+.np-steps { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+.np-steps span { font-size: 0.75rem; font-weight: 700; color: var(--muted); padding-top: 8px; border-top: 4px solid var(--line); }
+.np-steps span.done { border-color: var(--brand); color: var(--ink-2); }
+.np-steps span.now { border-color: var(--ink); color: var(--ink); }
+.np-rider b, .np-rider small { display: block; }
+.np-where-line { display: flex; align-items: center; gap: 8px; font-size: 0.92rem; }
+.np-pin-entry { display: flex; flex-direction: column; gap: 8px; }
+.np-pin-entry > span { font-weight: 700; }
+.np-pin-entry input { font-size: 1.8rem; font-weight: 800; letter-spacing: 0.5em; text-align: center; padding: 12px; border-radius: 14px; border: 2px solid var(--line); background: var(--bg); outline: none; }
+.np-pin-entry input:focus { border-color: var(--ink); }
+.np-pin-entry input[aria-invalid='true'] { border-color: var(--red); }
+.np-foot { margin-top: 22px; }
+.np-pass-table { margin-top: 12px; }

@@ -4,6 +4,8 @@
 
 **Live preview:** https://jirani.gladtobuild.tech (sample data, nothing is charged). Pushes to `main` deploy automatically on Vercel under Glad To Build.
 
+**Also here: Jirani Nipeleke**, the rides app (boda, tuk-tuk, car, van): https://nipeleke.gladtobuild.tech. See [docs/NIPELEKE.md](docs/NIPELEKE.md).
+
 Jirani puts local shops (mama mboga, hardware, the estate duka) online, so people
 living deep inside big estates (starting with Eldoret) can order without walking
 2 km. Each shop has **its own trusted rider(s)**, so deliveries come from someone the
@@ -52,6 +54,7 @@ src/
   screens/customer/     home, shop, search, basket, checkout, tracking, orders, account
   screens/shop/         orders board, items, riders, daily pass
   screens/rider/        deliveries, online switch, earnings
+  nipeleke/             Jirani Nipeleke rides app (passenger + driver), entry nipeleke.html
 supabase/schema.sql   first database draft (not wired up yet)
 docs/                 roadmap and how we work together
 ```
