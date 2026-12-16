@@ -184,6 +184,11 @@ const check = (name, ok, info = '') => {
   process.exit(results.every((r) => r.ok) ? 0 : 1)
 })().catch(async (e) => {
   console.error('FAILED:', e.message)
+  try {
+    // Android's own log: shows if the app or its WebView crashed.
+    execSync(`adb logcat -d -t 400 > "${path.join(OUT, 'logcat.txt')}"`, { timeout: 30000 })
+    console.log(execSync(`adb logcat -d | grep -iE "FATAL|crash|lowmemorykiller|Renderer process|chromium.*(died|gone)" | tail -20 || true`, { encoding: 'utf8', timeout: 30000 }))
+  } catch {}
   fs.writeFileSync(path.join(OUT, 'results.json'), JSON.stringify({ results, fatal: e.message }, null, 2))
   process.exit(1)
 })
