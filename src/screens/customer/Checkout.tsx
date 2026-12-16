@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { streetOnly } from '../../geo'
 import { etaLabel, ksh, subtotal, useStore, validPhone } from '../../store'
 import type { PaymentMethod } from '../../types'
@@ -24,6 +24,8 @@ export default function Checkout({ nav }: { nav: CustomerNav }) {
   const [payment, setPayment] = useState<PaymentMethod>(shop?.mpesaTill ? 'mpesa_till' : 'cash')
   const [addrOpen, setAddrOpen] = useState(!p.landmark)
   const [tried, setTried] = useState(false)
+  // One key per checkout: if "Place order" is tapped twice, the store returns the first order.
+  const [idempotencyKey] = useState(() => `co-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`)
 
   if (!shop || lines.length === 0) {
     return (
@@ -43,15 +45,18 @@ export default function Checkout({ nav }: { nav: CustomerNav }) {
   }
   const ok = !errors.name && !errors.phone && !errors.landmark
 
+  const sent = useRef(false)
   const place = () => {
+    if (sent.current) return // second tap while the first is going through
     setTried(true)
     if (!ok) {
       if (errors.landmark) setAddrOpen(true)
       return
     }
     const customer = { ...p, name: name.trim(), phone: phone.replace(/\s/g, '') }
-    const order = store.placeOrder({ customer, note, tip, payment })
+    const order = store.placeOrder({ customer, note, tip, payment, idempotencyKey })
     if (order) {
+      sent.current = true
       toast(`Order sent to ${shop.owner}`, 'check')
       nav.afterOrder(order.id)
     }
@@ -133,7 +138,7 @@ export default function Checkout({ nav }: { nav: CustomerNav }) {
               <span className="mpesa-logo">M</span>
               <span className="grow">
                 <b>M-Pesa</b>
-                <small>Buy Goods · Till {shop.mpesaTill}</small>
+                <small>Prompt on your phone · paid to {shop.owner}'s till {shop.mpesaTill}</small>
               </span>
               <span className="radio" />
             </button>

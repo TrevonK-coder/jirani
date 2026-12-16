@@ -1,8 +1,14 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import { seedItems, seedRiders, seedShops } from './data/seed'
+import { POOL, freeShopRiders, rankPool } from './dispatch'
+import type { Ranked } from './dispatch'
 import { estatePoint, fetchDistances, haversineKm } from './geo'
 import type { LatLng } from './geo'
+import { PAYBILL, deferred, entry, owedBy, post, receivable } from './ledger'
+import type { LedgerTx } from './ledger'
+import { MARKET, commissionMinor, toMinor } from './market'
+import type { ShopPlan } from './market'
 import { DAILY_PASS, dayKey, settlePasses } from './pricing'
 import type { CustomerProfile, DayPass, Item, Order, OrderLine, OrderStatus, PaymentMethod, Rider, Shop } from './types'
 
@@ -21,6 +27,7 @@ interface State {
   riders: Rider[]
   orders: Order[]
   passes: DayPass[]
+  ledger: LedgerTx[] // Jirani's books: passes, refunds and pay-per-sale fees (see src/ledger.ts)
   basket: Basket
   profile: CustomerProfile
 }
@@ -31,6 +38,7 @@ export interface NewOrder {
   pin?: { lat: number; lng: number }
   tip: number
   payment: PaymentMethod
+  idempotencyKey: string // made once per checkout screen; a second tap returns the same order
 }
 
 interface Store extends State {
@@ -45,12 +53,22 @@ interface Store extends State {
   // shop
   setStatus: (orderId: string, status: OrderStatus) => void
   assignRider: (orderId: string, riderId: string) => void
+  /** No shop rider free: give the order to the best-ranked Jirani pool rider. */
+  assignPool: (orderId: string) => Ranked | null
+  /** M-Pesa confirmation for an order. Safe to call more than once with the same receipt. */
+  confirmPayment: (orderId: string, receipt: string) => void
   toggleItem: (itemId: string) => void
   setPrice: (itemId: string, price: number) => void
   addItem: (item: Omit<Item, 'id' | 'inStock'>) => void
   toggleShopOpen: (shopId: string) => void
   hasPass: (shopId: string) => boolean
+  /** Pay-per-sale shops can always open; daily-pass shops need today's pass. */
+  canOpen: (shopId: string) => boolean
   buyPass: (shopId: string) => DayPass
+  setPlan: (shopId: string, plan: ShopPlan) => void
+  /** Pay-per-sale fees not yet paid, in cents. */
+  feesOwed: (shopId: string) => number
+  payFees: (shopId: string) => string | null
   addRider: (r: Omit<Rider, 'id' | 'online'>) => void
   removeRider: (riderId: string) => void
   // rider
@@ -59,16 +77,27 @@ interface Store extends State {
   resetDemo: () => void
 }
 
-const KEY = 'jirani-demo-v3' // v3: shops and orders carry real map positions
+const KEY = 'jirani-demo-v4' // v4: shop plans, payment status, ledger, rider pool
 const emptyProfile: CustomerProfile = { name: '', phone: '', estate: 'Elgon View', landmark: '' }
 const ref = () => 'S' + Math.random().toString(36).slice(2, 10).toUpperCase()
 const DAY = 86400000
+/** Demo M-Pesa receipt, the same for the same order in every open tab. */
+const receiptFor = (orderId: string) => 'SK' + [...orderId].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7).toString(36).toUpperCase().padStart(8, '0').slice(-8)
+
+/** Ledger entries for a pass: paid, then earned (shop sold) or refunded (no sale). */
+function passEntries(p: DayPass): LedgerTx[] {
+  const amount = toMinor(p.price)
+  const out = [entry('pass_paid', p.shopId, p.id, PAYBILL, deferred(p.shopId), amount, { at: p.paidAt })]
+  if (p.status === 'used') out.push(entry('pass_earned', p.shopId, p.id, deferred(p.shopId), 'revenue:pass', amount, { at: p.paidAt + DAY }))
+  if (p.status === 'refunded') out.push(entry('pass_refunded', p.shopId, p.id, deferred(p.shopId), PAYBILL, amount, { at: p.paidAt + DAY }))
+  return out
+}
 
 // Demo: open shops already bought today's pass; Mama Wanjiku has a short history.
 function seedPasses(): DayPass[] {
   const now = Date.now()
   const out: DayPass[] = seedShops
-    .filter((s) => s.isOpen)
+    .filter((s) => s.isOpen && s.plan === 'pass')
     .map((s) => ({ id: `pass-${s.id}-0`, shopId: s.id, date: dayKey(), price: DAILY_PASS[s.category], paidAt: now - 3 * 3600000, mpesaRef: ref(), status: 'active' }))
   const w = seedShops[0]
   out.push(
@@ -79,26 +108,37 @@ function seedPasses(): DayPass[] {
   return out
 }
 
-const fresh = (): State => ({
-  shops: seedShops,
-  items: seedItems,
-  riders: seedRiders,
-  orders: [],
-  passes: seedPasses(),
-  basket: { shopId: null, qty: {} },
-  profile: emptyProfile,
-})
+const fresh = (): State => {
+  const passes = seedPasses()
+  return {
+    shops: seedShops,
+    items: seedItems,
+    riders: seedRiders,
+    orders: [],
+    passes,
+    ledger: post([], passes.flatMap(passEntries)),
+    basket: { shopId: null, qty: {} },
+    profile: emptyProfile,
+  }
+}
 
 function load(): State {
   try {
     const raw = localStorage.getItem(KEY)
     if (raw) {
       const s = { ...fresh(), ...(JSON.parse(raw) as Partial<State>) }
-      // New day: settle yesterday's passes and close shops that haven't paid today.
+      // New day: settle yesterday's passes (earned or refunded, in the ledger too)
+      // and close daily-pass shops that haven't paid today.
       const passes = settlePasses(s.passes, s.orders)
+      const ledger = post(s.ledger, passes.flatMap(passEntries))
       const today = dayKey()
       const paid = new Set(passes.filter((p) => p.date === today).map((p) => p.shopId))
-      return { ...s, passes, shops: s.shops.map((sh) => (sh.isOpen && !paid.has(sh.id) ? { ...sh, isOpen: false } : sh)) }
+      return {
+        ...s,
+        passes,
+        ledger,
+        shops: s.shops.map((sh) => (sh.isOpen && sh.plan === 'pass' && !paid.has(sh.id) ? { ...sh, isOpen: false } : sh)),
+      }
     }
   } catch {
     /* corrupted or blocked storage: start over */
@@ -159,16 +199,50 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   )
 
   const patchOrder = useCallback((orderId: string, patch: Partial<Order>) => {
-    setState((s) => ({
-      ...s,
-      orders: s.orders.map((o) => {
-        if (o.id !== orderId) return o
-        const now = Date.now()
-        const times = patch.status ? { ...o.times, [patch.status]: now } : o.times
-        return { ...o, ...patch, times, updatedAt: now }
-      }),
-    }))
+    setState((s) => {
+      const o = s.orders.find((x) => x.id === orderId)
+      if (!o) return s
+      const now = Date.now()
+      const next: Order = { ...o, ...patch, updatedAt: now }
+      if (patch.status && patch.status !== o.status) {
+        next.times = { ...o.times, [patch.status]: now }
+        // Cash is paid when the rider hands over the order.
+        if (patch.status === 'delivered' && o.paymentStatus === 'cash_due') next.paymentStatus = 'paid'
+        // Cancelled after an M-Pesa payment: the shop sends the money back.
+        if (patch.status === 'cancelled' && o.paymentStatus === 'paid') next.paymentStatus = 'refunded'
+        if (patch.status === 'cancelled' && o.paymentStatus === 'pending') next.paymentStatus = 'failed'
+      }
+      // Pay-per-sale shops owe a fee once the order is delivered (once per order: the id is the order code).
+      const fee = commissionMinor(subtotal(o.lines))
+      const ledger =
+        patch.status === 'delivered' && o.plan === 'commission' && fee > 0
+          ? post(s.ledger, [entry('commission', o.shopId, o.id, receivable(o.shopId), 'revenue:commission', fee, { orderId: o.id, at: now })])
+          : s.ledger
+      return { ...s, ledger, orders: s.orders.map((x) => (x.id === orderId ? next : x)) }
+    })
   }, [])
+
+  const confirm = useCallback((orderId: string, receipt: string) => {
+    setState((s) => {
+      const o = s.orders.find((x) => x.id === orderId)
+      if (!o || o.paymentStatus !== 'pending' || o.status === 'cancelled') return s // already confirmed, or nothing to confirm
+      return { ...s, orders: s.orders.map((x) => (x.id === orderId ? { ...x, paymentStatus: 'paid', mpesaRef: receipt, updatedAt: Date.now() } : x)) }
+    })
+  }, [])
+
+  // Demo M-Pesa: the confirmation (callback) arrives a few seconds after the
+  // customer enters their PIN. Every open tab may "receive" it; confirmPayment
+  // ignores repeats, the way the real server must ignore a callback sent twice.
+  const hasPending = state.orders.some((o) => o.paymentStatus === 'pending' && o.status !== 'cancelled')
+  useEffect(() => {
+    if (!hasPending) return
+    const t = setInterval(() => {
+      const due = stateRef.current.orders.filter((o) => o.paymentStatus === 'pending' && o.status !== 'cancelled' && Date.now() - o.createdAt > 4000)
+      for (const o of due) confirm(o.id, receiptFor(o.id))
+    }, 1000)
+    return () => clearInterval(t)
+  }, [hasPending]) // eslint-disable-line react-hooks/exhaustive-deps
+
 
   const mapItems = (fn: (it: Item) => Item) => setState((s) => ({ ...s, items: s.items.map(fn) }))
 
@@ -199,6 +273,9 @@ export function StoreProvider({ children }: { children: ReactNode }) {
 
       placeOrder: (o) => {
         const s = stateRef.current
+        // Same checkout submitted twice (double tap, slow network): return the first order.
+        const again = s.orders.find((x) => x.idempotencyKey === o.idempotencyKey)
+        if (again) return again
         const shop = s.shops.find((x) => x.id === s.basket.shopId)
         const lines = basketLines()
         if (!shop || lines.length === 0) return null
@@ -217,17 +294,38 @@ export function StoreProvider({ children }: { children: ReactNode }) {
           deliveryFee: shop.deliveryFee,
           tip: o.tip,
           payment: o.payment,
+          paymentStatus: o.payment === 'cash' ? 'cash_due' : 'pending',
+          idempotencyKey: o.idempotencyKey,
+          plan: shop.plan,
           status: 'placed',
           times: { placed: now },
           createdAt: now,
           updatedAt: now,
         }
-        setState((st) => ({ ...st, profile: o.customer, orders: [created, ...st.orders], basket: { shopId: null, qty: {} } }))
+        // Checked again inside the update: two taps in the same instant both get past the check above.
+        setState((st) =>
+          st.orders.some((x) => x.idempotencyKey === o.idempotencyKey)
+            ? st
+            : { ...st, profile: o.customer, orders: [created, ...st.orders], basket: { shopId: null, qty: {} } },
+        )
         return created
       },
 
       setStatus: (id, status) => patchOrder(id, { status }),
-      assignRider: (id, riderId) => patchOrder(id, { riderId, status: 'assigned' }),
+      assignRider: (id, riderId) => {
+        const r = stateRef.current.riders.find((x) => x.id === riderId)
+        patchOrder(id, { riderId, status: 'assigned', dispatch: r?.shopId === POOL ? 'pool' : 'shop' })
+      },
+      assignPool: (id) => {
+        const s = stateRef.current
+        const o = s.orders.find((x) => x.id === id)
+        const shop = s.shops.find((x) => x.id === o?.shopId)
+        if (!o || !shop) return null
+        const best = rankPool(shop, s.riders, s.orders)[0]
+        if (best) patchOrder(id, { riderId: best.rider.id, status: 'assigned', dispatch: 'pool' })
+        return best ?? null
+      },
+      confirmPayment: confirm,
       toggleItem: (itemId) => mapItems((it) => (it.id === itemId ? { ...it, inStock: !it.inStock } : it)),
       setPrice: (itemId, price) => mapItems((it) => (it.id === itemId ? { ...it, price } : it)),
       addItem: (item) =>
@@ -236,6 +334,28 @@ export function StoreProvider({ children }: { children: ReactNode }) {
           items: [...s.items, { ...item, id: `${item.shopId}-${Date.now().toString(36)}`, inStock: true }],
         })),
       hasPass: (shopId) => stateRef.current.passes.some((p) => p.shopId === shopId && p.date === dayKey()),
+      canOpen: (shopId) => {
+        const s = stateRef.current
+        const shop = s.shops.find((x) => x.id === shopId)
+        return shop?.plan === 'commission' || s.passes.some((p) => p.shopId === shopId && p.date === dayKey())
+      },
+      setPlan: (shopId, plan) =>
+        setState((s) => {
+          const paidToday = s.passes.some((p) => p.shopId === shopId && p.date === dayKey())
+          return {
+            ...s,
+            // Moving to the daily pass without today's pass closes the shop until it pays.
+            shops: s.shops.map((sh) => (sh.id === shopId ? { ...sh, plan, isOpen: plan === 'pass' && !paidToday ? false : sh.isOpen } : sh)),
+          }
+        }),
+      feesOwed: (shopId) => owedBy(stateRef.current.ledger, shopId),
+      payFees: (shopId) => {
+        const owed = owedBy(stateRef.current.ledger, shopId)
+        if (owed <= 0) return null
+        const receipt = ref()
+        setState((s) => ({ ...s, ledger: post(s.ledger, [entry('commission_paid', shopId, receipt, PAYBILL, receivable(shopId), owedBy(s.ledger, shopId))]) }))
+        return receipt
+      },
       buyPass: (shopId) => {
         const shop = stateRef.current.shops.find((x) => x.id === shopId)!
         const pass: DayPass = {
@@ -250,12 +370,18 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         setState((s) => ({
           ...s,
           passes: [pass, ...s.passes],
+          ledger: post(s.ledger, passEntries(pass)),
           shops: s.shops.map((sh) => (sh.id === shopId ? { ...sh, isOpen: true } : sh)),
         }))
         return pass
       },
       toggleShopOpen: (shopId) =>
-        setState((s) => ({ ...s, shops: s.shops.map((sh) => (sh.id === shopId ? { ...sh, isOpen: !sh.isOpen } : sh)) })),
+        setState((s) => {
+          const shop = s.shops.find((x) => x.id === shopId)
+          const allowed = shop?.plan === 'commission' || s.passes.some((p) => p.shopId === shopId && p.date === dayKey())
+          if (shop && !shop.isOpen && !allowed) return s // a daily-pass shop opens only with today's pass
+          return { ...s, shops: s.shops.map((sh) => (sh.id === shopId ? { ...sh, isOpen: !sh.isOpen } : sh)) }
+        }),
       addRider: (r) =>
         setState((s) => ({ ...s, riders: [...s.riders, { ...r, id: `rider-${Date.now().toString(36)}`, online: false }] })),
       removeRider: (riderId) => setState((s) => ({ ...s, riders: s.riders.filter((r) => r.id !== riderId) })),
@@ -263,7 +389,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         setState((s) => ({ ...s, riders: s.riders.map((r) => (r.id === riderId ? { ...r, online: !r.online } : r)) })),
       resetDemo: () => setState(fresh()),
     }
-  }, [state, shops, here, patchOrder])
+  }, [state, shops, here, patchOrder, confirm])
 
   return <Ctx.Provider value={store}>{children}</Ctx.Provider>
 }
@@ -280,7 +406,9 @@ export const subtotal = (lines: OrderLine[]) => lines.reduce((sum, l) => sum + l
 export const orderTotal = (o: Pick<Order, 'lines' | 'deliveryFee' | 'tip'>) => subtotal(o.lines) + o.deliveryFee + (o.tip || 0)
 export const itemCount = (lines: OrderLine[]) => lines.reduce((n, l) => n + l.qty, 0)
 
-export const ksh = (n: number) => `KSh ${n.toLocaleString('en-KE')}`
+export const ksh = (n: number) => `KSh ${n.toLocaleString(MARKET.locale)}`
+/** Format an amount stored in cents. */
+export const kshMinor = (minor: number) => ksh(minor / MARKET.minorUnits)
 
 /** Delivery window in minutes: packing time + boda ride along the real road route. */
 export const etaRange = (shop: Pick<Shop, 'prepMins' | 'distanceKm' | 'rideMins'>) => {
@@ -315,4 +443,14 @@ export const timeAgo = (t: number) => {
   return new Date(t).toLocaleDateString('en-KE', { day: 'numeric', month: 'short' })
 }
 
-export const validPhone = (p: string) => /^(?:\+?254|0)[17]\d{8}$/.test(p.replace(/\s/g, ''))
+export const validPhone = (p: string) => MARKET.phone.test(p.replace(/\s/g, ''))
+
+export const paymentLabel: Record<Order['paymentStatus'], string> = {
+  pending: 'Waiting for M-Pesa',
+  paid: 'Paid',
+  failed: 'Not paid',
+  cash_due: 'Cash on delivery',
+  refunded: 'Refunded',
+}
+
+export { freeShopRiders, rankPool }

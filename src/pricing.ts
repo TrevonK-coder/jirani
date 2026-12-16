@@ -1,16 +1,12 @@
+import { MARKET } from './market'
 import type { DayPass, Order, ShopCategory } from './types'
 
-// Jirani business model: shops pay a flat DAILY PASS to receive orders.
-// No commission on sales. If the shop makes no delivered sale that day,
-// the pass is refunded (the "sale guarantee").
-// Prices are a starting point for the pilot; adjust here only.
-export const DAILY_PASS: Record<ShopCategory, number> = {
-  mboga: 150,
-  general: 150,
-  butchery: 200,
-  gas: 200,
-  hardware: 200,
-}
+// Jirani business model: each shop picks one of two plans (src/market.ts).
+//  * Daily pass: a flat fee to receive orders all day, no commission. If the
+//    shop makes no delivered sale that day, the pass is refunded.
+//  * Pay per sale: no daily fee; a small share of each delivered order.
+// Prices are a starting point for the pilot; adjust them in src/market.ts.
+export const DAILY_PASS: Record<ShopCategory, number> = MARKET.dailyPass
 
 /** Local calendar day as YYYY-MM-DD (not UTC: a Kenyan day ends at Kenyan midnight). */
 export const dayKey = (t: number = Date.now()) => {

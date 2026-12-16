@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { freeShopRiders } from '../../dispatch'
 import { streetOnly } from '../../geo'
 import { clock, ksh, orderTotal, statusLabel, subtotal, useStore } from '../../store'
 import type { OrderStatus } from '../../types'
@@ -52,11 +53,16 @@ export default function Tracking({ orderId, nav }: { orderId: string; nav: Custo
   // Demo helper: moves the order forward as if the shop and rider acted.
   const advance = () => {
     const next: Partial<Record<OrderStatus, () => void>> = {
-      placed: () => store.setStatus(order.id, 'accepted'),
+      placed: () => {
+        if (order.paymentStatus === 'pending') toast('Waiting for the M-Pesa confirmation…', 'clock')
+        else store.setStatus(order.id, 'accepted')
+      },
       accepted: () => {
-        const r = store.riders.find((x) => x.shopId === shop.id && x.online) ?? store.riders.find((x) => x.shopId === shop.id)
+        // Shop rider first; if none is free, the Jirani pool.
+        const r = freeShopRiders(shop, store.riders, store.orders)[0]
         if (r) store.assignRider(order.id, r.id)
-        else toast('This shop has no riders yet', 'bike')
+        else if (store.assignPool(order.id)) toast(`${shop.owner}'s riders are busy. A Jirani rider is coming`, 'bike')
+        else toast('No rider is free right now', 'bike')
       },
       assigned: () => store.setStatus(order.id, 'picked_up'),
       picked_up: () => store.setStatus(order.id, 'delivered'),
@@ -111,7 +117,7 @@ export default function Tracking({ orderId, nav }: { orderId: string; nav: Custo
             <div className="grow">
               <b>{rider.name}</b>
               <small>
-                {shop.owner}'s rider · <span className="plate">{rider.plate}</span>
+                {order.dispatch === 'pool' ? `Jirani rider · ★ ${rider.rating ?? 4.8}` : `${shop.owner}'s rider`} · <span className="plate">{rider.plate}</span>
               </small>
             </div>
             <a className="round-btn" href={`sms:${rider.phone}`} aria-label={`Message ${rider.name}`}>
@@ -121,15 +127,29 @@ export default function Tracking({ orderId, nav }: { orderId: string; nav: Custo
           </div>
         )}
 
-        {order.payment === 'mpesa_till' && shop.mpesaTill && !done && !cancelled && (
+        {order.payment === 'mpesa_till' && order.paymentStatus === 'pending' && !cancelled && (
           <div className="pay-card">
             <span className="mpesa-logo">M</span>
             <div className="grow">
-              <b>Pay {ksh(orderTotal(order))} with M-Pesa</b>
+              <b>Check your phone</b>
               <small>
-                Lipa na M-Pesa → Buy Goods → Till <b>{shop.mpesaTill}</b>
+                Enter your M-Pesa PIN to pay {ksh(orderTotal(order))} to {shop.name}
+                {shop.mpesaTill ? <> (till {shop.mpesaTill})</> : null}
               </small>
             </div>
+            <span className="spinner" style={{ borderColor: 'var(--line)', borderTopColor: 'var(--mpesa)' }} />
+          </div>
+        )}
+        {order.payment === 'mpesa_till' && (order.paymentStatus === 'paid' || order.paymentStatus === 'refunded') && (
+          <div className="pay-card paid">
+            <span className="mpesa-logo">M</span>
+            <div className="grow">
+              <b>
+                {order.paymentStatus === 'refunded' ? `${ksh(orderTotal(order))} refunded` : `Paid ${ksh(orderTotal(order))}`}
+              </b>
+              <small>M-Pesa confirmation {order.mpesaRef}</small>
+            </div>
+            <Icon name="check" size={20} stroke={2.5} />
           </div>
         )}
         {order.payment === 'cash' && !done && !cancelled && (
@@ -235,7 +255,10 @@ export default function Tracking({ orderId, nav }: { orderId: string; nav: Custo
       </div>
 
       <Sheet open={cancelOpen} onClose={() => setCancelOpen(false)} title="Cancel this order?">
-        <p className="sheet-text">{shop.owner} hasn't started packing yet, so you can still cancel for free.</p>
+        <p className="sheet-text">
+          {shop.owner} hasn't started packing yet, so you can still cancel for free.
+          {order.paymentStatus === 'paid' ? ` Your ${ksh(orderTotal(order))} goes back to your M-Pesa.` : ''}
+        </p>
         <div className="sheet-actions">
           <button className="btn btn-soft" onClick={() => setCancelOpen(false)}>
             Keep order

@@ -1,15 +1,35 @@
 import { useEffect, useState } from 'react'
+import { MARKET, PLAN_LABEL, breakEven } from '../../market'
+import type { ShopPlan } from '../../market'
 import { DAILY_PASS, dayKey, dayLabel, hadSale } from '../../pricing'
-import { clock, ksh, useStore } from '../../store'
+import { clock, ksh, kshMinor, subtotal, useStore } from '../../store'
 import type { DayPass, Shop } from '../../types'
 import { Icon } from '../../ui/Icon'
-import { Sheet, useToast } from '../../ui/kit'
+import { Segmented, Sheet, useToast } from '../../ui/kit'
+
+const pct = `${Math.round(MARKET.commissionRate * 100)}%`
 
 /** Status card at the top of the shop dashboard. */
 export function PassCard({ shop, onOpen }: { shop: Shop; onOpen: () => void }) {
   const store = useStore()
   const today = store.passes.find((p) => p.shopId === shop.id && p.date === dayKey())
   const sold = hadSale(shop.id, dayKey(), store.orders)
+
+  if (shop.plan === 'commission') {
+    const owed = store.feesOwed(shop.id)
+    return (
+      <button className="pass-card active" onClick={onOpen}>
+        <span className="pass-ticket">
+          <Icon name="wallet" size={26} />
+        </span>
+        <span className="grow">
+          <b>Pay per sale · {pct} of each delivered order</b>
+          <small>{owed > 0 ? `${kshMinor(owed)} in fees to settle` : 'No fees owed. No sale, no fee'}</small>
+        </span>
+        <Icon name="chevronRight" />
+      </button>
+    )
+  }
 
   if (!today)
     return (
@@ -39,7 +59,7 @@ export function PassCard({ shop, onOpen }: { shop: Shop; onOpen: () => void }) {
   )
 }
 
-type Step = 'info' | 'stk' | 'done'
+type Step = 'info' | 'stk' | 'done' | 'fee-stk' | 'fee-done'
 
 export function PassSheet({ shop, open, onClose }: { shop: Shop; open: boolean; onClose: () => void }) {
   const store = useStore()
@@ -49,6 +69,19 @@ export function PassSheet({ shop, open, onClose }: { shop: Shop; open: boolean; 
   const history = store.passes.filter((p) => p.shopId === shop.id).sort((a, b) => b.date.localeCompare(a.date))
   const [step, setStep] = useState<Step>('info')
   const [paid, setPaid] = useState<DayPass | null>(null)
+  const [feeReceipt, setFeeReceipt] = useState<{ ref: string; amount: number } | null>(null)
+  const owed = store.feesOwed(shop.id)
+  const isToday = (t?: number) => !!t && dayKey(t) === dayKey()
+  const soldToday = store.orders.filter((o) => o.shopId === shop.id && o.status === 'delivered' && isToday(o.times.delivered))
+  const salesToday = soldToday.reduce((s, o) => s + subtotal(o.lines), 0)
+  const feesToday = store.ledger.filter((t) => t.shopId === shop.id && t.kind === 'commission' && isToday(t.at)).reduce((s, t) => s + t.lines[0].debit, 0)
+  const feeHistory = store.ledger.filter((t) => t.shopId === shop.id && (t.kind === 'commission' || t.kind === 'commission_paid')).slice(0, 8)
+
+  const switchPlan = (plan: ShopPlan) => {
+    if (plan === shop.plan) return
+    store.setPlan(shop.id, plan)
+    toast(plan === 'commission' ? `Now paying ${pct} per sale. No daily fee` : 'Now on the daily pass', 'check')
+  }
 
   useEffect(() => {
     if (open) setStep('info')
@@ -66,10 +99,124 @@ export function PassSheet({ shop, open, onClose }: { shop: Shop; open: boolean; 
     return () => clearTimeout(t)
   }, [step]) // eslint-disable-line react-hooks/exhaustive-deps
 
+  // Demo: settle pay-per-sale fees with an M-Pesa prompt.
+  useEffect(() => {
+    if (step !== 'fee-stk') return
+    const amount = owed
+    const t = setTimeout(() => {
+      const r = store.payFees(shop.id)
+      if (r) setFeeReceipt({ ref: r, amount })
+      setStep('fee-done')
+      toast('Fees paid. Thank you!', 'check')
+    }, 2200)
+    return () => clearTimeout(t)
+  }, [step]) // eslint-disable-line react-hooks/exhaustive-deps
+
   const refunded = history.filter((p) => p.status === 'refunded').reduce((s, p) => s + p.price, 0)
 
   return (
-    <Sheet open={open} onClose={onClose} title={step === 'done' ? "You're open!" : 'Jirani daily pass'}>
+    <Sheet open={open} onClose={onClose} title={step === 'done' ? "You're open!" : step === 'fee-done' ? 'Fees paid' : 'How you pay Jirani'}>
+      {step === 'info' && (
+        <div className="plan-switch">
+          <Segmented
+            value={shop.plan}
+            onChange={switchPlan}
+            options={[
+              { value: 'pass', label: PLAN_LABEL.pass },
+              { value: 'commission', label: PLAN_LABEL.commission },
+            ]}
+          />
+          <small>
+            Selling more than about {ksh(breakEven(shop.category))} a day? The daily pass costs you less. Switch any time.
+          </small>
+        </div>
+      )}
+
+      {step === 'fee-stk' && (
+        <div className="stk">
+          <div className="stk-phone">
+            <Icon name="phone" size={34} />
+          </div>
+          <h3>Check your phone</h3>
+          <p>
+            Enter your M-Pesa PIN to pay <b>{kshMinor(owed)}</b> in fees to Jirani from {shop.phone}.
+          </p>
+          <span className="spinner" style={{ borderColor: 'var(--line)', borderTopColor: 'var(--mpesa)' }} />
+          <small>Demo: this confirms automatically</small>
+        </div>
+      )}
+
+      {step === 'fee-done' && (
+        <div className="stk">
+          <div className="done-badge">
+            <Icon name="check" size={30} stroke={3} />
+          </div>
+          <h3>All settled</h3>
+          {feeReceipt && (
+            <p>
+              M-Pesa ref <b>{feeReceipt.ref}</b> · {kshMinor(feeReceipt.amount)}
+            </p>
+          )}
+          <button className="btn btn-primary btn-block" onClick={onClose}>
+            Done
+          </button>
+        </div>
+      )}
+
+      {step === 'info' && shop.plan === 'commission' && (
+        <>
+          <div className="pass-hero">
+            <small>Pay only when you sell</small>
+            <div className="pass-price">
+              {pct} <span>/ sale</span>
+            </div>
+            <small>Of the goods only. Delivery fees and tips stay with your rider.</small>
+          </div>
+
+          <div className="money-sum">
+            <div>
+              <small>Sales today</small>
+              <b>{ksh(salesToday)}</b>
+            </div>
+            <div>
+              <small>Jirani fees</small>
+              <b>{kshMinor(feesToday)}</b>
+            </div>
+            <div>
+              <small>You keep</small>
+              <b>{kshMinor(salesToday * MARKET.minorUnits - feesToday)}</b>
+            </div>
+          </div>
+
+          {owed > 0 ? (
+            <button className="btn btn-primary btn-block btn-lg" onClick={() => setStep('fee-stk')}>
+              Pay fees with M-Pesa
+              <span>{kshMinor(owed)}</span>
+            </button>
+          ) : (
+            <p className="hint-text">Nothing to pay right now. Fees are added when an order is delivered.</p>
+          )}
+
+          {feeHistory.length > 0 && (
+            <>
+              <h2 className="panel-h">Fees</h2>
+              <div className="pass-history">
+                {feeHistory.map((t) => (
+                  <div key={t.id} className="row">
+                    <span>
+                      <b>{t.kind === 'commission' ? `Order ${t.ref}` : `Paid · ${t.ref}`}</b> · {clock(t.at)}
+                    </span>
+                    <span className={`pass-badge ${t.kind === 'commission' ? 'active' : 'earned'}`}>
+                      {t.kind === 'commission' ? `+ ${kshMinor(t.lines[0].debit)}` : `− ${kshMinor(t.lines[0].debit)}`}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            </>
+          )}
+        </>
+      )}
+
       {step === 'stk' && (
         <div className="stk">
           <div className="stk-phone">
@@ -99,7 +246,7 @@ export function PassSheet({ shop, open, onClose }: { shop: Shop; open: boolean; 
         </div>
       )}
 
-      {step === 'info' && (
+      {step === 'info' && shop.plan === 'pass' && (
         <>
           <div className="pass-hero">
             <small>{today ? 'Active today' : 'Sell all day for'}</small>

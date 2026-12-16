@@ -1,4 +1,5 @@
 import type { Item, Rider, Shop } from '../types'
+import { POOL } from '../dispatch'
 
 // Demo data set in Eldoret estates. Shop names, numbers and tills are made up;
 // shop positions are real points on real Eldoret roads (snapped with OpenStreetMap
@@ -22,6 +23,7 @@ export const seedShops: Shop[] = [
     distanceKm: 0,
     hours: '6:30am – 8:30pm',
     isOpen: true,
+    plan: 'pass',
   },
   {
     id: 'shop-baraka',
@@ -40,6 +42,7 @@ export const seedShops: Shop[] = [
     distanceKm: 0,
     hours: '7am – 9pm',
     isOpen: true,
+    plan: 'pass',
   },
   {
     id: 'shop-chebet',
@@ -51,12 +54,14 @@ export const seedShops: Shop[] = [
     lat: 0.507156,
     lng: 35.270867,
     phone: '0712000003',
+    mpesaTill: '5123403',
     deliveryFee: 60,
     minOrder: 100,
     prepMins: 6,
     distanceKm: 0,
     hours: '6am – 10pm',
     isOpen: true,
+    plan: 'commission',
   },
   {
     id: 'shop-kimani',
@@ -75,6 +80,7 @@ export const seedShops: Shop[] = [
     distanceKm: 0,
     hours: '7am – 8pm',
     isOpen: true,
+    plan: 'pass',
   },
   {
     id: 'shop-kiprop',
@@ -93,6 +99,7 @@ export const seedShops: Shop[] = [
     distanceKm: 0,
     hours: '8am – 6pm',
     isOpen: false,
+    plan: 'pass',
   },
   {
     id: 'shop-akinyi',
@@ -111,6 +118,7 @@ export const seedShops: Shop[] = [
     distanceKm: 0,
     hours: '7am – 7pm',
     isOpen: false,
+    plan: 'commission',
   },
 ]
 
@@ -265,4 +273,9 @@ export const seedRiders: Rider[] = [
   { id: 'rider-cheruiyot', shopId: 'shop-kimani', name: 'Cheruiyot', phone: '0722000016', plate: 'KMEG 987H', online: true },
   { id: 'rider-mutai', shopId: 'shop-kiprop', name: 'Mutai', phone: '0722000013', plate: 'KMEC 789D', online: false },
   { id: 'rider-ouma', shopId: 'shop-akinyi', name: 'Ouma', phone: '0722000017', plate: 'KMEH 246J', online: false },
+  // Jirani pool: independent riders who take a delivery when a shop's own riders are busy or offline.
+  { id: 'pool-kiptoo', shopId: POOL, name: 'Kiptoo', phone: '0722000021', plate: 'KMEJ 118K', online: true, lat: 0.4851, lng: 35.2955, rating: 4.9 },
+  { id: 'pool-wekesa', shopId: POOL, name: 'Wekesa', phone: '0722000022', plate: 'KMEK 275L', online: true, lat: 0.5055, lng: 35.2780, rating: 4.7 },
+  { id: 'pool-njeri', shopId: POOL, name: 'Njeri', phone: '0722000023', plate: 'KMEL 390M', online: true, lat: 0.4770, lng: 35.2870, rating: 4.8 },
+  { id: 'pool-rotich', shopId: POOL, name: 'Rotich', phone: '0722000024', plate: 'KMEM 452N', online: true, lat: 0.5210, lng: 35.2990, rating: 4.6 },
 ]

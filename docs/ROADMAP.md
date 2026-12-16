@@ -26,8 +26,18 @@
 - Driver app: daily pass by vehicle, online switch, trip offers, PIN to start, directions, earnings
 - Same real map; own address nipeleke.gladtobuild.tech. See NIPELEKE.md
 
+## v0.3.2: Marketplace rules from the spec ✅
+- [x] Kenya settings in one place (`src/market.ts`); money in cents in the ledger and schema
+- [x] Two shop plans: daily pass or 7% pay per sale; fees settled by M-Pesa from the shop app
+- [x] Double-entry ledger for Jirani's own money (`src/ledger.ts`)
+- [x] M-Pesa orders are paid only when the confirmation arrives; duplicate confirmations ignored
+- [x] One order per checkout even on a double tap
+- [x] Jirani pool riders when a shop's riders are busy, ranked by a weighted score
+- [x] Database draft v2 (`supabase/schema.sql`): countries, roles with scope, payments, ledger
+
 ## v0.4: Real backend (pilot-ready)
-- [ ] Agree on architecture with the team (review the friend's proposal)
+- [x] Agree on architecture with the team (see [ARCHITECTURE.md](ARCHITECTURE.md))
+- [ ] Row level security policies (Felix)
 - [ ] Phone number + OTP login (Africa's Talking or Supabase phone auth)
 - [ ] Move data to a real database (`supabase/schema.sql` is the draft)
 - [ ] Live order updates (realtime) so shop and rider see orders instantly

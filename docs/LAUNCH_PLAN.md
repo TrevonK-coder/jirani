@@ -58,7 +58,7 @@ Bill can do the in-person steps. Trevon can do most eCitizen steps online.
 ## 4. Payments (M-Pesa)
 
 What we need money for:
-1. **Shops and drivers pay the daily pass** (KSh 100–400) by M-Pesa STK push.
+1. **Shops and drivers pay the daily pass** (KSh 100–400) by M-Pesa STK push, or **pay-per-sale shops settle their 7% fees** the same way.
 2. **Refunds** when a shop has no sale (or a driver no trip) that day.
 3. Customers pay shops **directly** (shop's own till or cash), so Jirani never holds customers' money. This keeps us simpler legally.
 
@@ -130,9 +130,13 @@ daily pass, GPS, admin) so Nipeleke is quick to launch once it's legal.
 
 ## 9. Decisions we need from the founders
 
+Decided (December 2026): **launch in Kenya**; shops choose **daily pass or pay per sale**;
+keep Jirani and adopt the useful rules from Felix's marketplace spec (see [ARCHITECTURE.md](ARCHITECTURE.md)).
+
 - [ ] Which estate for the pilot?
 - [ ] Company name, ownership split, roles (founders' agreement)
 - [ ] M-Pesa: direct Daraja or a payment company for the pilot?
-- [ ] Daily pass price for the pilot (or free for the first weeks?)
+- [ ] Daily pass price and the 7% pay-per-sale rate for the pilot (or free for the first weeks?)
+- [ ] Payment company that can prompt customers to pay each shop's till (split settlement)
 - [ ] Who is the support contact, and on which number?
 - [ ] Budget for the first 6 months (registration, legal, SMS, app stores, flyers, launch offers)

@@ -24,7 +24,7 @@ shop already knows.
 Order flow: `placed → accepted → assigned → picked_up → delivered` (or `cancelled`).
 
 ## Business model
-Shops pay a **daily pass** (KSh 150–200) instead of a commission. No sale that day = refund. See [docs/BUSINESS_MODEL.md](docs/BUSINESS_MODEL.md).
+Each shop chooses how it pays Jirani: a **daily pass** (KSh 150–200, refunded if no sale that day) or **pay per sale** (7% of the goods on delivered orders). Customers always pay the shop directly. See [docs/BUSINESS_MODEL.md](docs/BUSINESS_MODEL.md) and [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
 Product photos are real photos from Wikimedia Commons under free licences; credits are in [docs/PHOTO_CREDITS.md](docs/PHOTO_CREDITS.md).
 
@@ -51,7 +51,10 @@ src/
   types.ts              data model (Shop, Item, Rider, Order, DayPass)
   store.tsx             demo data store; the ONLY file to replace when we add a backend
   geo.ts                real Eldoret estates, road routes, distances, street names (OpenStreetMap)
-  pricing.ts            daily pass prices and guarantee rules
+  market.ts             Kenya settings: currency, phone format, pass prices, commission rate
+  pricing.ts            daily pass guarantee rules
+  ledger.ts             Jirani's double-entry books (passes, refunds, pay-per-sale fees)
+  dispatch.ts           shop riders first, then the ranked Jirani rider pool
   data/seed.ts          demo Eldoret shops, items, riders
   App.tsx               welcome screen + role picker
   ui/                   design kit: icons, sheets, toasts, steppers, shop covers, real maps (maps.tsx)
@@ -59,7 +62,7 @@ src/
   screens/shop/         orders board, items, riders, daily pass
   screens/rider/        deliveries, online switch, earnings
   nipeleke/             Jirani Nipeleke rides app (passenger + driver), entry nipeleke.html
-supabase/schema.sql   first database draft (not wired up yet)
+supabase/schema.sql   database draft v2 (not wired up yet)
 docs/                 roadmap and how we work together
 ```
 

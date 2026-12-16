@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react'
 import { streetOnly } from '../../geo'
-import { clock, isActive, itemCount, ksh, orderTotal, statusLabel, subtotal, timeAgo, useStore, validPhone } from '../../store'
+import { clock, freeShopRiders, isActive, itemCount, ksh, orderTotal, paymentLabel, rankPool, statusLabel, subtotal, timeAgo, useStore, validPhone } from '../../store'
 import type { Item, Order, OrderStatus, Shop } from '../../types'
 import { Icon } from '../../ui/Icon'
 import type { IconName } from '../../ui/Icon'
@@ -63,8 +63,8 @@ export default function ShopApp({ onExit }: { onExit: () => void }) {
           <Switch
             on={shop.isOpen}
             onChange={() => {
-              // Opening needs today's pass; closing is always allowed.
-              if (!shop.isOpen && !store.hasPass(shop.id)) setPassOpen(true)
+              // Daily-pass shops need today's pass to open; closing is always allowed.
+              if (!shop.isOpen && !store.canOpen(shop.id)) setPassOpen(true)
               else {
                 store.toggleShopOpen(shop.id)
                 toast(shop.isOpen ? 'Shop closed. No new orders' : 'Shop open', 'store')
@@ -188,7 +188,15 @@ function OrdersTab({ shop }: { shop: Shop }) {
         <Empty
           icon={view === 'new' ? 'bell' : view === 'active' ? 'bike' : 'receipt'}
           title={view === 'new' ? 'No new orders' : view === 'active' ? 'Nothing in progress' : 'No finished orders yet'}
-          text={view === 'new' ? (shop.isOpen ? 'New orders will appear here.' : 'Your shop is closed. Get today’s pass to start receiving orders.') : undefined}
+          text={
+            view === 'new'
+              ? shop.isOpen
+                ? 'New orders will appear here.'
+                : shop.plan === 'pass'
+                  ? 'Your shop is closed. Get today’s pass to start receiving orders.'
+                  : 'Your shop is closed. Open it to start receiving orders.'
+              : undefined
+          }
         />
       ) : (
         <div className="m-orders">
@@ -208,10 +216,14 @@ function MerchantOrder({ order }: { order: Order }) {
   const store = useStore()
   const toast = useToast()
   const riders = store.riders.filter((r) => r.shopId === order.shopId)
-  const rider = riders.find((r) => r.id === order.riderId)
+  const rider = store.riders.find((r) => r.id === order.riderId)
   const [packed, setPacked] = useState<Record<string, boolean>>({})
   const allPacked = order.lines.every((l) => packed[l.itemId])
   const isNew = order.status === 'placed'
+  const waitingPay = order.paymentStatus === 'pending'
+  const shop = store.shops.find((s) => s.id === order.shopId)!
+  const noFreeRider = freeShopRiders(shop, store.riders, store.orders).length === 0
+  const best = order.status === 'accepted' && noFreeRider ? rankPool(shop, store.riders, store.orders)[0] : undefined
 
   return (
     <article className={`m-order ${isNew ? 'is-new' : ''}`}>
@@ -228,6 +240,7 @@ function MerchantOrder({ order }: { order: Order }) {
         <div className="m-total">
           <b>{ksh(orderTotal(order))}</b>
           <small>{order.payment === 'cash' ? 'Cash' : 'M-Pesa'}</small>
+          <span className={`pay-pill ${order.paymentStatus}`}>{paymentLabel[order.paymentStatus]}</span>
         </div>
       </div>
 
@@ -280,19 +293,20 @@ function MerchantOrder({ order }: { order: Order }) {
             className="btn btn-soft danger"
             onClick={() => {
               store.setStatus(order.id, 'cancelled')
-              toast('Order declined', 'close')
+              toast(order.paymentStatus === 'paid' ? `Declined. ${ksh(orderTotal(order))} goes back to the customer` : 'Order declined', 'close')
             }}
           >
             Decline
           </button>
           <button
             className="btn btn-primary grow"
+            disabled={waitingPay}
             onClick={() => {
               store.setStatus(order.id, 'accepted')
               toast('Accepted. Start packing!', 'box')
             }}
           >
-            Accept order
+            {waitingPay ? 'Waiting for M-Pesa…' : 'Accept order'}
           </button>
         </div>
       )}
@@ -319,7 +333,25 @@ function MerchantOrder({ order }: { order: Order }) {
               </button>
             ))}
           </div>
-          {riders.length === 0 && <small className="hint-text">Add a rider in the Riders tab first.</small>}
+          {riders.length === 0 && <small className="hint-text">Add a rider in the Riders tab, or use the Jirani pool.</small>}
+          {best && (
+            <button
+              className="pool-offer"
+              onClick={() => {
+                const r = store.assignPool(order.id)
+                if (r) toast(`${r.rider.name} from the Jirani pool is coming`, 'bike')
+              }}
+            >
+              <span className="avatar avatar-sm">{best.rider.name[0]}</span>
+              <span className="grow">
+                <b>Your riders are busy. Send with {best.rider.name}?</b>
+                <small>
+                  Jirani pool rider · ★ {best.rider.rating} · {best.km} km away · about {best.mins} min
+                </small>
+              </span>
+              <Icon name="chevronRight" size={18} />
+            </button>
+          )}
         </div>
       )}
 

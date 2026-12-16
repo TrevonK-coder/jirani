@@ -1,6 +1,16 @@
 # Jirani business model
 
-## Daily pass for shops (no commission)
+Each shop chooses **one of two plans** and can switch any time:
+
+| Plan | What the shop pays | Best for |
+|---|---|---|
+| **Daily pass** | KSh 150–200 a day, refunded if no sale that day | Shops selling more than about KSh 2,150 a day |
+| **Pay per sale** | 7% of the goods on each delivered order (not delivery fees or tips). No daily fee | New or quiet shops |
+
+The app shows the break-even point to the shop. Rates live in `src/market.ts`
+(Kenya settings); the full reasoning is in [ARCHITECTURE.md](ARCHITECTURE.md).
+
+## Plan 1: daily pass (no commission)
 
 Shops pay **one flat fee per day** to be open on Jirani. Jirani takes **no commission** on sales.
 
@@ -9,7 +19,7 @@ Shops pay **one flat fee per day** to be open on Jirani. Jirani takes **no commi
 | Mama mboga, duka | KSh 150 |
 | Butchery, gas & water, hardware | KSh 200 |
 
-Prices live in one place: `src/pricing.ts`.
+Prices live in one place: `src/market.ts`.
 
 ### Sale guarantee
 If a shop pays for the day and makes **no delivered sale**, the pass is **refunded** to the
@@ -38,6 +48,30 @@ shop's M-Pesa after midnight.
 ### Payments to build (needs Safaricom Daraja)
 1. **STK push** (Lipa na M-Pesa Online): shop pays the pass from the app. Currently simulated in the prototype.
 2. **B2C**: automatic refunds. Alternative for the pilot: give a free next-day pass instead of cash.
+
+## Plan 2: pay per sale
+
+- **7% of the goods total** of each **delivered** order. Delivery fees and tips stay with the rider.
+- No sale, no fee. Cancelled orders cost nothing.
+- Fees are recorded in Jirani's ledger as the shop's balance. In the pilot the shop settles it from
+  the app with an M-Pesa prompt (daily or weekly; to decide). Later, a payment company can take the
+  fee automatically from each payment (split settlement).
+- A shop can switch plans any time. Moving to the daily pass closes the shop until today's pass is paid.
+
+Example: a duka sells KSh 1,000 of goods today → fee KSh 70 (vs KSh 150 for the pass). At about
+KSh 2,150 a day the two cost the same; above that the pass is cheaper.
+
+### Rules to decide before launch
+- [ ] When fees must be settled (end of day, end of week) and what happens if a shop doesn't pay (pause new orders?).
+- [ ] Minimum fee per order (e.g. KSh 5) so tiny orders still cover SMS costs?
+- [ ] Should the pass refund (sale guarantee) and the 7% be the same for every category?
+
+## Jirani pool riders
+
+When none of a shop's own riders is free, the shop can send the order with a **Jirani pool rider**:
+an independent, checked boda rider near the shop (ranked by distance, time, workload and rating).
+The pool rider gets the delivery fee and the tip, the same as a shop rider. Later this pool can be
+the Nipeleke boda drivers.
 
 ### Rough numbers (illustration, not a forecast)
 100 shops × KSh 150 × 26 days ≈ **KSh 390,000 / month** before refunds.

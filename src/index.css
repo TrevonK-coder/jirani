@@ -616,6 +616,25 @@ b { font-weight: 700; }
 .pass-badge.earned { background: var(--blue-soft); color: var(--blue); }
 .pass-badge.refunded { background: var(--sun-soft); color: var(--amber); }
 
+/* Plans, fees, payment status and the rider pool */
+.plan-switch { display: flex; flex-direction: column; gap: 8px; margin-bottom: 14px; }
+.plan-switch small { color: var(--ink-2); font-size: 0.82rem; }
+.money-sum { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin: 14px 0; }
+.money-sum > div { padding: 10px 12px; border-radius: 14px; background: var(--surface); border: 1px solid var(--line); }
+.money-sum small { display: block; color: var(--ink-2); font-size: 0.75rem; }
+.money-sum b { font-variant-numeric: tabular-nums; font-size: 0.95rem; }
+.pay-card.paid { color: var(--ink); }
+.pay-card.paid > svg { color: var(--mpesa); flex: none; }
+.pay-card .spinner { flex: none; width: 20px; height: 20px; }
+.pay-pill { font-size: 0.7rem; font-weight: 800; padding: 2px 8px; border-radius: 999px; margin-top: 3px; align-self: flex-end; }
+.pay-pill.paid { background: var(--brand-soft); color: var(--brand-ink); }
+.pay-pill.pending { background: var(--sun-soft); color: var(--amber); }
+.pay-pill.cash_due { background: var(--blue-soft); color: var(--blue); }
+.pay-pill.refunded, .pay-pill.failed { background: var(--red-soft); color: var(--red); }
+.pool-offer { display: flex; align-items: center; gap: 10px; margin-top: 10px; padding: 10px 12px; border-radius: 16px; border: 1.5px dashed color-mix(in srgb, var(--brand) 45%, transparent); background: var(--brand-soft); text-align: left; width: 100%; }
+.pool-offer b { display: block; }
+.pool-offer small { color: var(--ink-2); }
+
 /* ==========================================================================
    Rider app
    ========================================================================== */

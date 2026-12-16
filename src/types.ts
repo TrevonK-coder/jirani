@@ -1,3 +1,5 @@
+import type { ShopPlan } from './market'
+
 // Core data model for Jirani.
 // The same shapes are mirrored in supabase/schema.sql so we can swap the
 // local demo store for a real backend without touching the screens.
@@ -24,6 +26,7 @@ export interface Shop {
   rideMins?: number // boda ride time from the shop to the customer's pin
   hours: string // "6:30am – 9pm"
   isOpen: boolean
+  plan: ShopPlan // 'pass' = flat daily pass; 'commission' = pay a small share of each sale
 }
 
 export interface Item {
@@ -39,7 +42,9 @@ export interface Item {
   popular?: boolean
 }
 
-// A rider belongs to one shop: the shop's own trusted boda guy.
+// A rider belongs to one shop (the shop's own trusted boda guy), or to the
+// Jirani pool (shopId = POOL in src/dispatch.ts): independent riders who take
+// a delivery when none of the shop's riders is free.
 export interface Rider {
   id: string
   shopId: string
@@ -47,6 +52,9 @@ export interface Rider {
   phone: string
   plate: string
   online: boolean
+  lat?: number // pool riders: last known position, for ranking
+  lng?: number
+  rating?: number
 }
 
 export type OrderStatus =
@@ -58,6 +66,11 @@ export type OrderStatus =
   | 'cancelled'
 
 export type PaymentMethod = 'mpesa_till' | 'cash'
+
+// Customer payment. M-Pesa is only 'paid' when the M-Pesa confirmation
+// (callback) arrives, never because the customer says so or returns to the app.
+// Cash is 'cash_due' until the rider marks the order delivered.
+export type PaymentStatus = 'pending' | 'paid' | 'failed' | 'cash_due' | 'refunded'
 
 export interface OrderLine {
   itemId: string
@@ -83,6 +96,11 @@ export interface Order {
   deliveryFee: number
   tip: number
   payment: PaymentMethod
+  paymentStatus: PaymentStatus
+  mpesaRef?: string // M-Pesa receipt from the confirmation
+  idempotencyKey?: string // one per checkout: tapping "Place order" twice makes one order
+  dispatch?: 'shop' | 'pool' // who delivers: the shop's own rider or a Jirani pool rider
+  plan?: ShopPlan // the shop's plan when the order was placed (decides if a fee is due)
   status: OrderStatus
   times: Partial<Record<OrderStatus, number>> // when each step happened
   createdAt: number

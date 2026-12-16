@@ -53,7 +53,7 @@ export default function RiderApp({ onExit }: { onExit: () => void }) {
                 <span className="grow">
                   <b>{r.name}</b>
                   <small>
-                    Rides for {shop?.name} · {r.plate}
+                    {shop ? `Rides for ${shop.name}` : `Jirani pool · ★ ${r.rating ?? 4.8}`} · {r.plate}
                   </small>
                 </span>
                 <Icon name="chevronRight" size={18} />
@@ -65,7 +65,9 @@ export default function RiderApp({ onExit }: { onExit: () => void }) {
     )
   }
 
-  const shop = store.shops.find((s) => s.id === rider.shopId)!
+  // Pool riders don't belong to a shop: they take jobs from any shop whose riders are busy.
+  const shop = store.shops.find((s) => s.id === rider.shopId)
+  const boss = shop ? shop.owner : 'a shop'
   const mine = store.orders.filter((o) => o.riderId === rider.id)
   const jobs = mine.filter((o) => o.status === 'assigned' || o.status === 'picked_up')
   const today = (t: number) => new Date(t).toDateString() === new Date().toDateString()
@@ -82,14 +84,14 @@ export default function RiderApp({ onExit }: { onExit: () => void }) {
           </button>
           <div className="grow">
             <small>Riding for</small>
-            <b>{shop.name}</b>
+            <b>{shop ? shop.name : 'Jirani pool'}</b>
           </div>
           <div className="avatar">{rider.name[0]}</div>
         </div>
         <div className="r-status">
           <div>
             <h1>{rider.online ? "You're online" : "You're offline"}</h1>
-            <p>{rider.online ? `${shop.owner} can send you deliveries` : 'Go online to get deliveries'}</p>
+            <p>{rider.online ? (shop ? `${shop.owner} can send you deliveries` : 'Shops near you can send you deliveries') : 'Go online to get deliveries'}</p>
           </div>
           <Switch
             on={rider.online}
@@ -119,7 +121,7 @@ export default function RiderApp({ onExit }: { onExit: () => void }) {
       <div className="page">
         <h2 className="list-h">{jobs.length ? `Current deliveries (${jobs.length})` : 'Current delivery'}</h2>
         {jobs.length === 0 ? (
-          <Empty icon="bike" title="No deliveries right now" text={rider.online ? `When ${shop.owner} sends you an order, it shows here.` : 'You are offline.'} />
+          <Empty icon="bike" title="No deliveries right now" text={rider.online ? `When ${boss} sends you an order, it shows here.` : 'You are offline.'} />
         ) : (
           jobs.map((o) => <Job key={o.id} order={o} />)
         )}
@@ -210,7 +212,7 @@ function Job({ order }: { order: Order }) {
         <Icon name={cash ? 'cash' : 'wallet'} />
         <div className="grow">
           <b>{cash ? `Collect ${ksh(orderTotal(order))} cash` : 'Paid by M-Pesa'}</b>
-          <small>{cash ? 'Count it before handing over' : `Ask to see the SMS for till ${shop.mpesaTill}`}</small>
+          <small>{cash ? 'Count it before handing over' : order.mpesaRef ? `Confirmed by M-Pesa · ${order.mpesaRef}. Nothing to collect` : 'Waiting for the M-Pesa confirmation'}</small>
         </div>
       </div>
 
