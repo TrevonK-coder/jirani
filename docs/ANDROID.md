@@ -24,6 +24,36 @@ Right now the app is the **demo** (data on the phone, simulated M-Pesa), in an a
 As the real backend lands (sign-in, shared orders, M-Pesa), the same app picks it up:
 no new install method needed.
 
+## Automatic test on a virtual Android phone
+
+GitHub → Actions → **Android emulator test** → *Run workflow*. It builds the app, installs it on
+an Android 14 emulator (Pixel 6), and runs `e2e/android.cjs`: customer order with M-Pesa,
+"My location", shop accepts, Jirani pool rider, delivery, 7% fee. Screenshots of the phone and
+the results go on the **emulator-test** pre-release (about 8 minutes).
+
+Notes from getting it stable: use the plain Android image (Google Play Services froze on the
+busy virtual machine and took the app down with it), and start the app fresh for each person.
+After many map screens in one session the emulator's software graphics run out; a real phone
+does not have that limit, but it is worth watching on cheap phones.
+
+## Testing with Android Studio on your computer
+
+1. Install [Android Studio](https://developer.android.com/studio), open it once and let it
+   download the Android SDK.
+2. Device Manager → *Create device* → Pixel 6 (or a small phone) → Android 14 → Finish → ▶ start it.
+3. Drag `Jirani-test.apk` onto the emulator window. It installs and appears in the app list.
+4. To set the phone's location to Eldoret: emulator ⋯ → *Location* → search "Elgon View, Eldoret" → *Set location*.
+5. To see the app's console or inspect screens: open Chrome on the computer → `chrome://inspect` →
+   the Jirani WebView shows under the emulator → *inspect*.
+
+To run the automatic test against that emulator (or a real phone with USB debugging on):
+
+```bash
+adb install -r Jirani-test.apk
+npm i --no-save playwright
+node e2e/android.cjs        # screenshots in e2e/shots/
+```
+
 ## Building it yourself (optional)
 
 Needs Node 24, Java 21 and the Android SDK (Android Studio installs it):
