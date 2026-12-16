@@ -45,8 +45,13 @@ const check = (name, ok, info = '') => {
   const shot = async (name) => {
     await new Promise((r) => setTimeout(r, 600))
     const f = path.join(OUT, `${String(++n).padStart(2, '0')}-${name}.png`)
-    execSync(`adb exec-out screencap -p > "${f}"`, { timeout: 30000 })
-    log(`screenshot ${name}`)
+    try {
+      // The virtual phone can be slow while it draws the map; a missed screenshot is not a test failure.
+      execSync(`adb exec-out screencap -p > "${f}"`, { timeout: 90000 })
+      log(`screenshot ${name}`)
+    } catch (e) {
+      log(`screenshot ${name} skipped: ${e.message.split('\n')[0]}`)
+    }
   }
 
   // Location: allow it up front and put the phone in Eldoret (Elgon View).
