@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react'
 import { etaLabel, ksh, useStore } from '../../store'
 import { Icon } from '../../ui/Icon'
 import { Empty, Stepper, useToast } from '../../ui/kit'
+import { ItemImage, photoOf } from '../../ui/ItemImage'
 import type { CustomerNav } from './CustomerApp'
 
 const SUGGESTIONS = ['Sukuma', 'Tomatoes', 'Gas', 'Milk', 'Bread', 'Cement', 'Avocado', 'Beef', 'Water']
@@ -74,7 +75,7 @@ export default function Search({ nav }: { nav: CustomerNav }) {
               const qty = store.basket.shopId === shop.id ? store.basket.qty[it.id] ?? 0 : 0
               return (
                 <div key={it.id} className={`result-item ${it.inStock ? '' : 'out'}`}>
-                  <span className="line-pic">{it.emoji}</span>
+                  <ItemImage image={photoOf(it)} emoji={it.emoji} name={it.name} className="line-pic" />
                   <div className="grow">
                     <b>{it.name}</b>
                     <small>

@@ -114,19 +114,82 @@ export const seedShops: Shop[] = [
   },
 ]
 
+// Item ids that have a product photo at public/img/items/<id>.webp (Wikimedia Commons,
+// free licences; credits in docs/PHOTO_CREDITS.md). Anything else falls back to its emoji.
+const PHOTOS = new Set<string>([
+  'shop-akinyi-mangoes',
+  'shop-akinyi-oranges',
+  'shop-akinyi-pawpaw',
+  'shop-akinyi-pineapple',
+  'shop-akinyi-watermelon',
+  'shop-baraka-beef-with-bones-',
+  'shop-baraka-broiler-chicken',
+  'shop-baraka-goat-meat',
+  'shop-baraka-kienyeji-chicken',
+  'shop-baraka-matumbo',
+  'shop-baraka-minced-beef',
+  'shop-baraka-steak-boneless-',
+  'shop-chebet-bar-soap',
+  'shop-chebet-bread',
+  'shop-chebet-cooking-oil',
+  'shop-chebet-eggs',
+  'shop-chebet-maize-flour',
+  'shop-chebet-matchbox',
+  'shop-chebet-milk',
+  'shop-chebet-rice-pishori-',
+  'shop-chebet-sugar',
+  'shop-chebet-tea-leaves',
+  'shop-chebet-wheat-flour',
+  'shop-kimani-13kg-gas-refill',
+  'shop-kimani-6kg-gas-refill',
+  'shop-kimani-drinking-water-20l',
+  'shop-kimani-drinking-water-5l',
+  'shop-kimani-gas-burner',
+  'shop-kimani-gas-regulator',
+  'shop-kiprop-cement',
+  'shop-kiprop-extension-cable',
+  'shop-kiprop-hammer',
+  'shop-kiprop-led-bulb',
+  'shop-kiprop-nails-3-',
+  'shop-kiprop-padlock',
+  'shop-kiprop-pvc-pipe-',
+  'shop-kiprop-tap',
+  'shop-wanjiku-avocado',
+  'shop-wanjiku-bananas',
+  'shop-wanjiku-cabbage',
+  'shop-wanjiku-carrots',
+  'shop-wanjiku-dhania',
+  'shop-wanjiku-hoho',
+  'shop-wanjiku-lemons',
+  'shop-wanjiku-managu',
+  'shop-wanjiku-onions',
+  'shop-wanjiku-potatoes',
+  'shop-wanjiku-spinach',
+  'shop-wanjiku-sukuma-wiki',
+  'shop-wanjiku-terere',
+  'shop-wanjiku-tomatoes',
+])
+
+/** Photo path for a seeded item id. Also covers items and order lines saved on this phone before photos existed. */
+export const itemPhoto = (id: string) => (PHOTOS.has(id) ? `img/items/${id}.webp` : undefined)
+
 const mk =
   (shopId: string) =>
-  (section: string, name: string, unit: string, price: number, emoji: string, opts: { out?: boolean; popular?: boolean } = {}): Item => ({
-    id: `${shopId}-${name.toLowerCase().replace(/[^a-z0-9]+/g, '-')}`,
-    shopId,
-    section,
-    name,
-    unit,
-    price,
-    emoji,
-    inStock: !opts.out,
-    popular: opts.popular,
-  })
+  (section: string, name: string, unit: string, price: number, emoji: string, opts: { out?: boolean; popular?: boolean } = {}): Item => {
+    const id = `${shopId}-${name.toLowerCase().replace(/[^a-z0-9]+/g, '-')}`
+    return {
+      id,
+      shopId,
+      section,
+      name,
+      unit,
+      price,
+      emoji,
+      image: itemPhoto(id),
+      inStock: !opts.out,
+      popular: opts.popular,
+    }
+  }
 
 const w = mk('shop-wanjiku')
 const b = mk('shop-baraka')
@@ -173,8 +236,8 @@ export const seedItems: Item[] = [
 
   g('Gas refill', '6kg gas refill', 'cylinder', 1100, '🔥', { popular: true }),
   g('Gas refill', '13kg gas refill', 'cylinder', 2650, '🔥', { popular: true }),
-  g('Water', 'Drinking water', '20L', 250, '💧'),
-  g('Water', 'Drinking water', '5L', 100, '💧'),
+  g('Water', 'Drinking water 20L', 'bottle', 250, '💧'),
+  g('Water', 'Drinking water 5L', 'bottle', 100, '💧'),
   g('Accessories', 'Gas regulator', 'piece', 950, '🔧'),
   g('Accessories', 'Gas burner', 'piece', 650, '🍳', { out: true }),
 

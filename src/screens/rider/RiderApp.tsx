@@ -4,6 +4,7 @@ import type { Order } from '../../types'
 import { Icon } from '../../ui/Icon'
 import { AppBar, CallLink, Empty, Switch, useToast } from '../../ui/kit'
 import { CATEGORIES } from '../../ui/visuals'
+import { ItemImage, photoOf } from '../../ui/ItemImage'
 import { RouteMap } from '../../ui/Map'
 import { streetOnly } from '../../geo'
 import { DirectionsButton } from '../../ui/Directions'
@@ -200,7 +201,7 @@ function Job({ order }: { order: Order }) {
       <div className="job-items">
         {order.lines.map((l) => (
           <span key={l.itemId} className="job-chip">
-            {l.qty}× {l.emoji} {l.name}
+            <ItemImage image={photoOf(l)} emoji={l.emoji} name={l.name} size="thumb" /> {l.qty}× {l.name}
           </span>
         ))}
       </div>

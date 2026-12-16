@@ -4,6 +4,7 @@ import { clock, ksh, orderTotal, statusLabel, subtotal, useStore } from '../../s
 import type { OrderStatus } from '../../types'
 import { Icon } from '../../ui/Icon'
 import { AppBar, CallLink, Empty, Sheet, useToast } from '../../ui/kit'
+import { ItemImage, photoOf } from '../../ui/ItemImage'
 import { RouteMap, useRoute } from '../../ui/Map'
 import type { CustomerNav } from './CustomerApp'
 
@@ -172,7 +173,7 @@ export default function Tracking({ orderId, nav }: { orderId: string; nav: Custo
           {order.lines.map((l) => (
             <div key={l.itemId} className="row">
               <span>
-                <span className="qty-tag">{l.qty}×</span> {l.emoji} {l.name}
+                <span className="qty-tag">{l.qty}×</span> <ItemImage image={photoOf(l)} emoji={l.emoji} name={l.name} size="thumb" /> {l.name}
               </span>
               <span>{ksh(l.price * l.qty)}</span>
             </div>

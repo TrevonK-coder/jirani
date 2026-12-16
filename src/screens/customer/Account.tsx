@@ -84,6 +84,12 @@ export default function Account({ nav }: { nav: CustomerNav }) {
         </button>
       </div>
       <p className="fine">Jirani v0.3 preview · Made for Eldoret 🇰🇪</p>
+      <p className="fine photo-credit">
+        Product photos:{' '}
+        <a href="https://github.com/TrevonK-coder/jirani/blob/main/docs/PHOTO_CREDITS.md" target="_blank" rel="noreferrer">
+          Wikimedia Commons contributors (see credits)
+        </a>
+      </p>
 
       <Sheet open={edit} onClose={() => setEdit(false)} title="Your details">
         <div className="form">

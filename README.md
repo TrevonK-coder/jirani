@@ -24,6 +24,8 @@ Order flow: `placed → accepted → assigned → picked_up → delivered` (or `
 ## Business model
 Shops pay a **daily pass** (KSh 150–200) instead of a commission. No sale that day = refund. See [docs/BUSINESS_MODEL.md](docs/BUSINESS_MODEL.md).
 
+Product photos are real photos from Wikimedia Commons under free licences; credits are in [docs/PHOTO_CREDITS.md](docs/PHOTO_CREDITS.md).
+
 The map is a **real map of Eldoret** from OpenStreetMap: real estates, roads, routes and distances (shops and riders are sample data). See [docs/MAPS.md](docs/MAPS.md).
 
 ## Current status: v0.2 polished prototype

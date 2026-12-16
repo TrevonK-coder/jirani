@@ -6,6 +6,7 @@ import { Icon } from '../../ui/Icon'
 import type { IconName } from '../../ui/Icon'
 import { AppBar, CallLink, Empty, Segmented, Sheet, Switch, useToast } from '../../ui/kit'
 import { CATEGORIES } from '../../ui/visuals'
+import { ItemImage, photoOf } from '../../ui/ItemImage'
 import { PassCard, PassSheet } from './DayPass'
 
 const SHOP_KEY = 'jirani-my-shop'
@@ -253,6 +254,7 @@ function MerchantOrder({ order }: { order: Order }) {
                 <span className="check-box">
                   <Icon name="check" size={14} stroke={3} />
                 </span>
+                <ItemImage image={photoOf(l)} emoji={l.emoji} name={l.name} size="thumb" />
                 <span className="grow">
                   <b>{l.qty}×</b> {l.name} <small>({l.unit})</small>
                 </span>
@@ -260,8 +262,9 @@ function MerchantOrder({ order }: { order: Order }) {
               </label>
             ) : (
               <div className="pack-row">
+                <ItemImage image={photoOf(l)} emoji={l.emoji} name={l.name} size="thumb" />
                 <span className="grow">
-                  <b>{l.qty}×</b> {l.emoji} {l.name} <small>({l.unit})</small>
+                  <b>{l.qty}×</b> {l.name} <small>({l.unit})</small>
                 </span>
                 <span>{ksh(l.price * l.qty)}</span>
               </div>
@@ -404,7 +407,7 @@ function ItemsTab({ shop }: { shop: Shop }) {
               .filter((i) => i.section === sec)
               .map((it) => (
                 <div key={it.id} className={`inv ${it.inStock ? '' : 'out'}`}>
-                  <span className="line-pic">{it.emoji}</span>
+                  <ItemImage image={photoOf(it)} emoji={it.emoji} name={it.name} className="line-pic" />
                   <div className="grow">
                     <b>{it.name}</b>
                     {editing === it.id ? (

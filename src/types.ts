@@ -33,7 +33,8 @@ export interface Item {
   section: string // "Greens", "Fruits", "Tools"… groups items inside a shop
   unit: string // "bunch", "kg", "piece", "2kg pack"
   price: number // KES
-  emoji: string // demo picture; real app uses a photo
+  emoji: string // fallback picture when there is no photo (e.g. items a shop adds itself)
+  image?: string // product photo, path under public/ (e.g. "img/items/<id>.webp"); credits in docs/PHOTO_CREDITS.md
   inStock: boolean // "iko / imeisha" – no stock counting in v1
   popular?: boolean
 }
