@@ -1,0 +1,69 @@
+# Builds the Jirani Android test app (APK) on GitHub's machines.
+# Every push to main that touches the app makes a new build and puts it on the
+# "android-test" pre-release, so testers always download the latest from one link.
+name: Android test app
+
+on:
+  push:
+    branches: [main]
+    paths: ['src/**', 'public/**', 'index.html', 'android/**', 'capacitor.config.ts', 'package*.json', 'vite.config.ts', '.github/workflows/android.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: android-test
+  cancel-in-progress: true
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+          cache: gradle
+
+      - name: Build the web app
+        run: |
+          npm ci
+          npm run build
+
+      - name: Copy it into the Android project
+        run: npx cap sync android
+
+      - name: Build the APK
+        working-directory: android
+        env:
+          APP_VERSION_CODE: ${{ github.run_number }}
+          APP_VERSION_NAME: 0.4.${{ github.run_number }}-test
+        run: ./gradlew assembleDebug --no-daemon
+
+      - name: Publish to the android-test pre-release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cp android/app/build/outputs/apk/debug/app-debug.apk Jirani-test.apk
+          notes="Test build ${{ github.run_number }} from ${GITHUB_SHA::7}. Not for the public: install on testers' Android phones only."
+          if gh release view android-test >/dev/null 2>&1; then
+            gh release upload android-test Jirani-test.apk --clobber
+            gh release edit android-test --notes "$notes"
+          else
+            gh release create android-test Jirani-test.apk --prerelease --title "Jirani Android test build" --notes "$notes"
+          fi
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Jirani-test-${{ github.run_number }}
+          path: Jirani-test.apk
+          retention-days: 14

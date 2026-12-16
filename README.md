@@ -36,6 +36,10 @@ The map is a **real map of Eldoret** from OpenStreetMap: real estates, roads, ro
 - Open it in two browser tabs (one as customer, one as shop) and they stay in sync.
 - "Reset demo data" on the welcome screen starts over.
 
+## Android test app
+
+A private Android test build (APK) is made on GitHub after every change. See [docs/ANDROID.md](docs/ANDROID.md).
+
 ## Run it
 
 ```bash
@@ -63,6 +67,7 @@ src/
   screens/rider/        deliveries, online switch, earnings
   nipeleke/             Jirani Nipeleke rides app (passenger + driver), entry nipeleke.html
 supabase/schema.sql   database draft v2 (not wired up yet)
+android/              Android app shell (Capacitor); built by .github/workflows/android.yml
 docs/                 roadmap and how we work together
 ```
 

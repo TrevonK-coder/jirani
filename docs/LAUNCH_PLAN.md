@@ -24,6 +24,10 @@ rides in the background. Ride-hailing has much heavier rules (NTSA) and needs a 
 
 ## 2. The apps
 
+**Test app before the public launch:** an Android test build is made automatically on every change
+(see [ANDROID.md](ANDROID.md)). Trevon, Felix, Bill and pilot shops can install it privately long
+before anything goes on the Play Store.
+
 One codebase, several apps. Each user only installs what they need.
 
 | App | Who | First version |
@@ -72,10 +76,10 @@ Two ways to get there:
 **Pilot shortcut:** refund manually (Bill sends M-Pesa back at the end of the day) until there are
 enough shops to automate. Or give a free next-day pass instead of cash refunds.
 
-## 5. Building the real backend (Trevon + Claude, remotely)
+## 5. Building the real backend (Trevon and Felix, remotely)
 
 Already planned in `ROADMAP.md` (v0.4 and v0.5). In order:
-1. **Agree the architecture** with the UK co-founder (compare with his brief).
+1. ~~Agree the architecture~~ Done: see [ARCHITECTURE.md](ARCHITECTURE.md). Felix also leads security (sign-in, roles, row level security).
 2. **Database + sign-in** on Supabase: phone number + SMS code. SMS through Africa's Talking (Kenyan, cheap, local sender ID).
 3. **Shop sign-up**: shop details, location pin, items, prices, photos, invite riders by phone.
 4. **Real orders** with live updates for customer, shop and rider; SMS to the shop for every new order.
@@ -120,9 +124,9 @@ daily pass, GPS, admin) so Nipeleke is quick to launch once it's legal.
 
 ## 8. Order of work (suggested)
 
-| When | Trevon (remote) | Bill (Kenya) | UK co-founder |
+| When | Trevon (remote) | Bill (Kenya) | Felix (remote) |
 |---|---|---|---|
-| Month 1 | Founders' agreement; company + KRA PIN online; start backend | Visit estates, list candidate shops, talk to shop owners | Share architecture brief; review plan |
+| Month 1 | Founders' agreement; company + KRA PIN online; start backend | Visit estates, list candidate shops, talk to shop owners | Database rules (row level security), sign-in review |
 | Month 2 | Sign-in, shop sign-up, real orders | Bank account, county permit, Paybill / payment company | Backend + security review |
 | Month 3 | M-Pesa pass, rider GPS, admin panel, Android test apps | Sign 5–10 shops + riders, photos, test on phones | Testing, app store listings |
 | Month 4 | Fixes from testing | **Soft launch in one estate** | Monitor, analytics |
