@@ -7,12 +7,28 @@
 //   node e2e/android.cjs
 const { _android } = require('playwright')
 const fs = require('fs')
+const { execSync } = require('child_process')
 const path = require('path')
 
 const PKG = 'tech.gladtobuild.jirani'
 const KEY = 'jirani-demo-v4'
 const OUT = path.join(__dirname, 'shots')
 fs.mkdirSync(OUT, { recursive: true })
+
+const t0 = Date.now()
+const log = (m) => console.log(`[${((Date.now() - t0) / 1000).toFixed(0).padStart(4)}s] ${m}`)
+const adb = (cmd) => {
+  log(`adb ${cmd}`)
+  return execSync(`adb ${cmd}`, { timeout: 60000, encoding: 'utf8' }).trim()
+}
+/** Fail a step instead of hanging forever. */
+const within = (ms, what, promise) =>
+  Promise.race([promise, new Promise((_, no) => setTimeout(() => no(new Error(`Timed out after ${ms / 1000}s: ${what}`)), ms))])
+// Whole run: give up after 10 minutes so the job never hangs.
+setTimeout(() => {
+  console.error('FAILED: whole test took over 10 minutes')
+  process.exit(1)
+}, 600000).unref()
 
 const results = []
 const check = (name, ok, info = '') => {
@@ -21,23 +37,36 @@ const check = (name, ok, info = '') => {
 }
 
 ;(async () => {
-  const [device] = await _android.devices()
+  log('Looking for the device')
+  const [device] = await within(60000, 'find device', _android.devices())
   if (!device) throw new Error('No Android device or emulator found (adb devices)')
   console.log('Device:', device.model(), device.serial())
   let n = 0
   const shot = async (name) => {
     await new Promise((r) => setTimeout(r, 600))
-    await device.screenshot({ path: path.join(OUT, `${String(++n).padStart(2, '0')}-${name}.png`) })
+    const f = path.join(OUT, `${String(++n).padStart(2, '0')}-${name}.png`)
+    execSync(`adb exec-out screencap -p > "${f}"`, { timeout: 30000 })
+    log(`screenshot ${name}`)
   }
 
   // Location: allow it up front and put the phone in Eldoret (Elgon View).
-  await device.shell(`pm grant ${PKG} android.permission.ACCESS_FINE_LOCATION`).catch(() => {})
-  await device.shell(`pm grant ${PKG} android.permission.ACCESS_COARSE_LOCATION`).catch(() => {})
-  await device.shell(`am force-stop ${PKG}`)
-  await device.shell(`am start -n ${PKG}/.MainActivity`)
+  try {
+    adb(`shell pm grant ${PKG} android.permission.ACCESS_FINE_LOCATION`)
+    adb(`shell pm grant ${PKG} android.permission.ACCESS_COARSE_LOCATION`)
+  } catch (e) {
+    log('could not pre-grant location: ' + e.message)
+  }
+  adb(`shell am force-stop ${PKG}`)
+  adb(`shell am start -W -n ${PKG}/.MainActivity`)
+  await new Promise((r) => setTimeout(r, 8000))
+  await shot('launched')
+  log('debuggable WebViews: ' + adb(`shell "cat /proc/net/unix | grep -a webview_devtools_remote || true"`).split('\n').length)
 
-  const webview = await device.webView({ pkg: PKG }, { timeout: 60000 })
-  const p = await webview.page()
+  log('Connecting to the app WebView')
+  const webview = await within(90000, 'connect to the app WebView', device.webView({ pkg: PKG }))
+  const p = await within(60000, 'open WebView page', webview.page())
+  p.setDefaultTimeout(30000)
+  log('Connected')
   const errors = []
   p.on('pageerror', (e) => errors.push(e.message))
   await p.waitForSelector('.role', { timeout: 60000 })
@@ -130,12 +159,13 @@ const check = (name, ok, info = '') => {
   await shot('shop-fees')
 
   // Leave the app on the home screen to show the icon
-  await device.shell('input keyevent KEYCODE_HOME')
+  adb('shell input keyevent KEYCODE_HOME')
   await shot('android-home')
 
   check('No JavaScript errors in the app', errors.length === 0, errors.join(' | ').slice(0, 200))
   fs.writeFileSync(path.join(OUT, 'results.json'), JSON.stringify({ device: device.model(), results, errors }, null, 2))
-  await device.close()
+  log('done')
+  await within(15000, 'close', device.close()).catch(() => {})
   process.exit(results.every((r) => r.ok) ? 0 : 1)
 })().catch(async (e) => {
   console.error('FAILED:', e.message)
