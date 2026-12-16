@@ -156,6 +156,15 @@ function ShopOrder({ order }: { order: Order }) {
 function ItemsEditor({ shopId }: { shopId: string }) {
   const store = useStore()
   const items = store.items.filter((i) => i.shopId === shopId)
+  const [editing, setEditing] = useState<string | null>(null)
+  const [draft, setDraft] = useState('')
+
+  const save = (itemId: string) => {
+    const n = Number(draft)
+    if (Number.isFinite(n) && n > 0) store.setPrice(itemId, Math.round(n))
+    setEditing(null)
+  }
+
   return (
     <div className="list">
       <p className="hint">Tap the switch when something runs out. Tap the price to change it.</p>
@@ -163,16 +172,32 @@ function ItemsEditor({ shopId }: { shopId: string }) {
         <div key={item.id} className={`item ${item.inStock ? '' : 'out'}`}>
           <div>
             <strong>{item.name}</strong>
-            <button
-              className="link price"
-              onClick={() => {
-                const v = prompt(`New price for ${item.name} (per ${item.unit})`, String(item.price))
-                const n = Number(v)
-                if (v && Number.isFinite(n) && n > 0) store.setPrice(item.id, Math.round(n))
-              }}
-            >
-              {ksh(item.price)} / {item.unit} ✏️
-            </button>
+            {editing === item.id ? (
+              <form
+                className="price-edit"
+                onSubmit={(e) => {
+                  e.preventDefault()
+                  save(item.id)
+                }}
+              >
+                <span>KSh</span>
+                <input autoFocus inputMode="numeric" value={draft} onChange={(e) => setDraft(e.target.value)} aria-label={`Price of ${item.name}`} />
+                <span>/ {item.unit}</span>
+                <button className="btn btn-small" type="submit">
+                  Save
+                </button>
+              </form>
+            ) : (
+              <button
+                className="link price"
+                onClick={() => {
+                  setDraft(String(item.price))
+                  setEditing(item.id)
+                }}
+              >
+                {ksh(item.price)} / {item.unit} ✏️
+              </button>
+            )}
           </div>
           <button className={`switch ${item.inStock ? 'on' : ''}`} onClick={() => store.toggleItem(item.id)}>
             {item.inStock ? 'Iko' : 'Imeisha'}

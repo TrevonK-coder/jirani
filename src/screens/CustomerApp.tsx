@@ -26,8 +26,7 @@ export default function CustomerApp({ onExit }: { onExit: () => void }) {
   const addToCart = (shopId: string, itemId: string, delta: number) => {
     let base = cart
     if (cartShop !== shopId) {
-      // One basket = one shop = one rider trip.
-      if (Object.keys(cart).length > 0 && !confirm('Your basket has items from another shop. Start a new basket?')) return
+      // One basket = one shop = one rider trip. The shop page warns before this happens.
       base = {}
     }
     const qty = Math.max(0, (base[itemId] ?? 0) + delta)
@@ -94,6 +93,11 @@ export default function CustomerApp({ onExit }: { onExit: () => void }) {
           <span>Delivery {ksh(shop.deliveryFee)}</span>
         </div>
         {!shop.isOpen && <p className="notice">This shop is closed right now.</p>}
+        {cartShop && cartShop !== shop.id && Object.keys(cart).length > 0 && (
+          <p className="notice">
+            You have a basket at {store.shops.find((s) => s.id === cartShop)?.name}. Adding items here starts a new basket.
+          </p>
+        )}
         <div className="list">
           {items.map((item) => (
             <div key={item.id} className={`item ${item.inStock ? '' : 'out'}`}>

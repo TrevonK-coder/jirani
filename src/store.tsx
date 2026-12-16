@@ -53,7 +53,11 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const [state, setState] = useState<State>(load)
 
   useEffect(() => {
-    localStorage.setItem(KEY, JSON.stringify(state))
+    try {
+      localStorage.setItem(KEY, JSON.stringify(state))
+    } catch {
+      /* storage full or blocked: keep working in memory */
+    }
   }, [state])
 
   // Keep several open tabs in sync (handy for demoing customer + shop + rider side by side).

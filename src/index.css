@@ -160,3 +160,6 @@ a.btn { color: var(--green-dark); }
 .form .radio { flex-direction: row; align-items: center; gap: 10px; font-weight: 400; }
 .form .radio input { width: 20px; height: 20px; accent-color: var(--green); }
 .error { color: var(--bad); }
+
+.price-edit { display: flex; align-items: center; gap: 6px; margin-top: 6px; flex-wrap: wrap; color: var(--muted); font-size: 0.9rem; }
+.price-edit input { width: 80px; padding: 8px; font-size: 16px; border: 1px solid var(--green); border-radius: 8px; }
