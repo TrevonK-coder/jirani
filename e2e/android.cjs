@@ -70,7 +70,20 @@ const check = (name, ok, info = '') => {
   log('Connecting to the app WebView')
   const webview = await within(90000, 'connect to the app WebView', device.webView({ pkg: PKG }))
   const p = await within(60000, 'open WebView page', webview.page())
-  p.setDefaultTimeout(30000)
+  p.setDefaultTimeout(60000)
+  // Tap, and tap again if the next screen doesn't show up (the virtual phone is slow).
+  const tapUntil = async (locator, next, tries = 3) => {
+    for (let i = 1; i <= tries; i++) {
+      await locator.click({ noWaitAfter: true })
+      try {
+        await p.waitForSelector(next, { timeout: 20000 })
+        return
+      } catch (e) {
+        log(`"${next}" not there yet after tap ${i}`)
+        if (i === tries) throw e
+      }
+    }
+  }
   log('Connected')
   const errors = []
   p.on('pageerror', (e) => errors.push(e.message))
@@ -79,8 +92,7 @@ const check = (name, ok, info = '') => {
   check('App opens on the welcome screen', await p.locator('.role-customer').count())
 
   // Customer
-  await p.locator('.role-customer').click({ noWaitAfter: true })
-  await p.waitForSelector('.shop-card', { timeout: 30000 })
+  await tapUntil(p.locator('.role-customer'), '.shop-card')
   await shot('customer-home')
 
   // Demo setup: a saved customer, and Chebet's own rider offline so the pool is used.
@@ -92,19 +104,18 @@ const check = (name, ok, info = '') => {
   }, KEY)
   await p.reload()
   await p.waitForSelector('.shop-card', { timeout: 30000 })
-  await p.locator('.shop-card', { hasText: 'Chebet' }).first().click({ noWaitAfter: true })
-  await p.waitForTimeout(2500)
+  await tapUntil(p.locator('.shop-card', { hasText: 'Chebet' }).first(), '.add-btn:not([disabled])')
+  await p.waitForTimeout(1500)
   for (let i = 0; i < 5; i++) await p.locator('.add-btn:not([disabled])').nth(0).click({ noWaitAfter: true })
   await shot('shop-page')
-  await p.locator('.basket-bar').click({ noWaitAfter: true })
-  await p.getByText('Go to checkout').click({ noWaitAfter: true })
+  await tapUntil(p.locator('.basket-bar'), 'text=Go to checkout')
+  await tapUntil(p.getByText('Go to checkout'), '.bottom-cta button')
   await p.waitForTimeout(8000) // map tiles
   await shot('checkout')
   check('Map shows (WebGL works on Android)', await p.locator('.maplibregl-canvas').count())
 
   // "My location" inside the real Android app
-  await p.locator('button.address').click({ noWaitAfter: true })
-  await p.waitForTimeout(1500)
+  await tapUntil(p.locator('button.address'), '.locate-btn')
   await p.locator('.locate-btn').click({ noWaitAfter: true })
   await p.waitForTimeout(8000)
   const locMsg = (await p.locator('.hint-text').allInnerTexts()).join(' ')
