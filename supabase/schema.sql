@@ -25,8 +25,8 @@ create table shops (
   mpesa_till text,                 -- v1: customer pays the shop directly
   delivery_fee integer not null default 50 check (delivery_fee >= 0), -- KES
   is_open boolean not null default true,
-  lat double precision,
-  lng double precision,
+  lat double precision not null,   -- shop position on the map (WGS84)
+  lng double precision not null,
   created_at timestamptz not null default now()
 );
 
@@ -63,13 +63,25 @@ create table orders (
   rider_id uuid references riders on delete set null,
   customer_name text not null,
   customer_phone text not null,
-  landmark text not null,
-  lat double precision,
-  lng double precision,
+  estate text not null,
+  landmark text not null,          -- what the rider looks for at the gate
+  place text,                      -- street name for the pin, from OpenStreetMap
+  lat double precision not null,   -- drop-off pin the customer set on the map
+  lng double precision not null,
   delivery_fee integer not null,
   payment payment_method not null,
   status order_status not null default 'placed',
   created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+
+-- Rider's live position while delivering (latest point per rider; the app
+-- subscribes to changes with Supabase Realtime to move the boda on the map).
+create table rider_locations (
+  rider_id uuid primary key references riders on delete cascade,
+  lat double precision not null,
+  lng double precision not null,
+  heading real,
   updated_at timestamptz not null default now()
 );
 
@@ -118,5 +130,6 @@ create table day_passes (
   unique (shop_id, day)
 );
 alter table day_passes enable row level security;
+alter table rider_locations enable row level security;
 -- A nightly job settles yesterday's passes: 'used' if the shop had a delivered order, else 'refunded'.
 -- A shop can only set shops.is_open = true when it has an 'active' pass for today (enforce in a policy or trigger).

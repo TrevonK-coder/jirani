@@ -1,6 +1,8 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import { seedItems, seedRiders, seedShops } from './data/seed'
+import { estatePoint, fetchDistances, haversineKm } from './geo'
+import type { LatLng } from './geo'
 import { DAILY_PASS, dayKey, settlePasses } from './pricing'
 import type { CustomerProfile, DayPass, Item, Order, OrderLine, OrderStatus, PaymentMethod, Rider, Shop } from './types'
 
@@ -32,6 +34,8 @@ export interface NewOrder {
 }
 
 interface Store extends State {
+  /** Where deliveries go: the customer's map pin, or their estate centre. */
+  here: LatLng
   // customer
   setQty: (shopId: string, itemId: string, qty: number) => void
   clearBasket: () => void
@@ -55,7 +59,7 @@ interface Store extends State {
   resetDemo: () => void
 }
 
-const KEY = 'jirani-demo-v2'
+const KEY = 'jirani-demo-v3' // v3: shops and orders carry real map positions
 const emptyProfile: CustomerProfile = { name: '', phone: '', estate: 'Elgon View', landmark: '' }
 const ref = () => 'S' + Math.random().toString(36).slice(2, 10).toUpperCase()
 const DAY = 86400000
@@ -126,6 +130,34 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     return () => window.removeEventListener('storage', onStorage)
   }, [])
 
+  // Road distance and boda time from every shop to the customer's pin (one OSRM request).
+  const here = useMemo<LatLng>(
+    () => state.profile.pin ?? estatePoint(state.profile.estate),
+    [state.profile.pin, state.profile.estate],
+  )
+  const shopPoints = state.shops.map((s) => `${s.id}@${s.lat},${s.lng}`).join('|')
+  const [roads, setRoads] = useState<Record<string, { km: number; mins: number }>>({})
+  useEffect(() => {
+    let live = true
+    const shops = stateRef.current.shops
+    fetchDistances(here, shops).then((d) => {
+      if (live) setRoads(Object.fromEntries(shops.map((s, i) => [s.id, d[i]])))
+    })
+    return () => {
+      live = false
+    }
+  }, [here, shopPoints])
+
+  const shops = useMemo(
+    () =>
+      state.shops.map((s) => {
+        const road = roads[s.id]
+        const km = road?.km ?? haversineKm(here, s) * 1.35
+        return { ...s, distanceKm: Math.round(km * 10) / 10, rideMins: road?.mins ?? Math.max(2, Math.round(km * 3)) }
+      }),
+    [state.shops, roads, here],
+  )
+
   const patchOrder = useCallback((orderId: string, patch: Partial<Order>) => {
     setState((s) => ({
       ...s,
@@ -150,6 +182,8 @@ export function StoreProvider({ children }: { children: ReactNode }) {
 
     return {
       ...state,
+      shops,
+      here,
       basketLines,
 
       setQty: (shopId, itemId, qty) =>
@@ -177,7 +211,8 @@ export function StoreProvider({ children }: { children: ReactNode }) {
           estate: o.customer.estate,
           landmark: o.customer.landmark,
           note: o.note?.trim() || undefined,
-          pin: o.pin,
+          pin: o.pin ?? o.customer.pin ?? estatePoint(o.customer.estate),
+          place: o.customer.place,
           lines,
           deliveryFee: shop.deliveryFee,
           tip: o.tip,
@@ -228,7 +263,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         setState((s) => ({ ...s, riders: s.riders.map((r) => (r.id === riderId ? { ...r, online: !r.online } : r)) })),
       resetDemo: () => setState(fresh()),
     }
-  }, [state, patchOrder])
+  }, [state, shops, here, patchOrder])
 
   return <Ctx.Provider value={store}>{children}</Ctx.Provider>
 }
@@ -247,12 +282,12 @@ export const itemCount = (lines: OrderLine[]) => lines.reduce((n, l) => n + l.qt
 
 export const ksh = (n: number) => `KSh ${n.toLocaleString('en-KE')}`
 
-/** Rough delivery window in minutes: packing time + boda ride (~4 min per km on estate roads). */
-export const etaRange = (shop: Pick<Shop, 'prepMins' | 'distanceKm'>) => {
-  const base = shop.prepMins + Math.round(shop.distanceKm * 4)
+/** Delivery window in minutes: packing time + boda ride along the real road route. */
+export const etaRange = (shop: Pick<Shop, 'prepMins' | 'distanceKm' | 'rideMins'>) => {
+  const base = shop.prepMins + (shop.rideMins ?? Math.round(shop.distanceKm * 3))
   return [base, base + 10] as const
 }
-export const etaLabel = (shop: Pick<Shop, 'prepMins' | 'distanceKm'>) => {
+export const etaLabel = (shop: Pick<Shop, 'prepMins' | 'distanceKm' | 'rideMins'>) => {
   const [a, b] = etaRange(shop)
   return `${a}–${b} min`
 }

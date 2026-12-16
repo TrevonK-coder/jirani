@@ -13,12 +13,15 @@ export interface Shop {
   category: ShopCategory
   tagline: string
   estate: string // e.g. "Elgon View", "Kapsoya"
+  lat: number // where the shop is, on a real road (OpenStreetMap)
+  lng: number
   phone: string
   mpesaTill?: string // v1: customer pays straight to the shop's till
   deliveryFee: number // KES, flat per order in v1
   minOrder: number // KES
   prepMins: number // typical time to pack an order
-  distanceKm: number // demo: distance from the customer's estate
+  distanceKm: number // by road from the customer's pin (filled in by the store)
+  rideMins?: number // boda ride time from the shop to the customer's pin
   hours: string // "6:30am – 9pm"
   isOpen: boolean
 }
@@ -73,7 +76,8 @@ export interface Order {
   estate: string
   landmark: string // "Next to the blue gate, behind AIC church"
   note?: string // "Please pick ripe avocados"
-  pin?: { lat: number; lng: number }
+  pin: { lat: number; lng: number } // exact drop-off point the customer set on the map
+  place?: string // street name for the pin, e.g. "Ramogi Drive, Elgon View"
   lines: OrderLine[]
   deliveryFee: number
   tip: number
@@ -89,6 +93,8 @@ export interface CustomerProfile {
   phone: string
   estate: string
   landmark: string
+  pin?: { lat: number; lng: number } // set on the map; falls back to the estate centre
+  place?: string
 }
 
 // Daily pass: a shop pays once per day to be open on Jirani.

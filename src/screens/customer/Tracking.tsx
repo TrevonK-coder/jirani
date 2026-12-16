@@ -1,9 +1,10 @@
-import { useState } from 'react'
-import { clock, etaRange, ksh, orderTotal, statusLabel, subtotal, useStore } from '../../store'
+import { useEffect, useState } from 'react'
+import { streetOnly } from '../../geo'
+import { clock, ksh, orderTotal, statusLabel, subtotal, useStore } from '../../store'
 import type { OrderStatus } from '../../types'
 import { Icon } from '../../ui/Icon'
 import { AppBar, CallLink, Empty, Sheet, useToast } from '../../ui/kit'
-import { CATEGORIES, TrackingMap } from '../../ui/visuals'
+import { RouteMap, useRoute } from '../../ui/Map'
 import type { CustomerNav } from './CustomerApp'
 
 const STEPS: { status: OrderStatus; label: string }[] = [
@@ -28,16 +29,24 @@ export default function Tracking({ orderId, nav }: { orderId: string; nav: Custo
   const toast = useToast()
   const [cancelOpen, setCancelOpen] = useState(false)
   const order = store.orders.find((o) => o.id === orderId)
-  if (!order) return <Empty icon="receipt" title="Order not found" />
+  const shop = store.shops.find((s) => s.id === order?.shopId)
+  const route = useRoute(shop ?? store.here, order?.pin ?? store.here)
+  const now = useNow(order?.status === 'picked_up')
+  if (!order || !shop) return <Empty icon="receipt" title="Order not found" />
 
-  const shop = store.shops.find((s) => s.id === order.shopId)!
   const rider = store.riders.find((r) => r.id === order.riderId)
   const at = STEPS.findIndex((s) => s.status === order.status)
-  const [lo, hi] = etaRange(shop)
-  const etaFrom = order.createdAt + lo * 60000
-  const etaTo = order.createdAt + hi * 60000
   const done = order.status === 'delivered'
   const cancelled = order.status === 'cancelled'
+
+  // Arrival: packing + ride along the real road route. Once the rider leaves, count from pick-up.
+  const ride = route?.mins ?? shop.rideMins ?? 10
+  const leftAt = order.times.picked_up
+  const etaFrom = leftAt ? leftAt + ride * 60000 : (order.times.accepted ?? order.createdAt) + (shop.prepMins + ride) * 60000
+  const etaTo = etaFrom + (leftAt ? 5 : 10) * 60000
+  // Rider position along the road. Demo: simulated from the ride time; the real app uses the rider's GPS.
+  const riderProgress =
+    order.status === 'assigned' ? 0 : order.status === 'picked_up' && leftAt ? Math.min(0.96, Math.max(0.03, (now - leftAt) / (ride * 60000))) : done ? 1 : null
 
   // Demo helper: moves the order forward as if the shop and rider acted.
   const advance = () => {
@@ -58,7 +67,7 @@ export default function Tracking({ orderId, nav }: { orderId: string; nav: Custo
     <div className="tracking">
       <div className="track-top">
         <AppBar transparent onBack={nav.back} right={<span className="order-code">{order.id}</span>} />
-        {!cancelled && <TrackingMap status={order.status} shopEmoji={CATEGORIES[shop.category].emoji} />}
+        {!cancelled && <RouteMap from={shop} to={order.pin} shop={shop} riderProgress={riderProgress} className="track-map" pad={[80, 70]} />}
       </div>
 
       <div className={`track-panel ${cancelled ? 'flat' : ''}`}>
@@ -80,6 +89,12 @@ export default function Tracking({ orderId, nav }: { orderId: string; nav: Custo
             </div>
           )}
         </div>
+
+        {route && !cancelled && !done && (
+          <p className="route-meta">
+            <Icon name="bike" size={15} /> {route.km.toFixed(1)} km by road · about {route.mins} min ride{route.real ? '' : ' (estimate)'}
+          </p>
+        )}
 
         {!cancelled && (
           <div className="progress" aria-label={`Step ${at + 1} of ${STEPS.length}`}>
@@ -185,7 +200,8 @@ export default function Tracking({ orderId, nav }: { orderId: string; nav: Custo
         <div className="addr-mini">
           <Icon name="pin" size={18} />
           <span>
-            <b>{order.estate}</b> · {order.landmark}
+            <b>{order.estate}</b>
+            {streetOnly(order.place, order.estate) ? ` · ${streetOnly(order.place, order.estate)}` : ''} · {order.landmark}
           </span>
         </div>
         {order.note && (
@@ -237,4 +253,15 @@ export default function Tracking({ orderId, nav }: { orderId: string; nav: Custo
       </Sheet>
     </div>
   )
+}
+
+/** Current time, ticking every 2 s while `on` (drives the rider along the route). */
+function useNow(on: boolean) {
+  const [now, setNow] = useState(Date.now)
+  useEffect(() => {
+    if (!on) return
+    const t = setInterval(() => setNow(Date.now()), 2000)
+    return () => clearInterval(t)
+  }, [on])
+  return now
 }

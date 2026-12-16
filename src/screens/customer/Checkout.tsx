@@ -1,9 +1,11 @@
 import { useState } from 'react'
-import { ESTATES } from '../../data/seed'
+import { streetOnly } from '../../geo'
 import { etaLabel, ksh, subtotal, useStore, validPhone } from '../../store'
 import type { PaymentMethod } from '../../types'
 import { Icon } from '../../ui/Icon'
-import { AppBar, Empty, Sheet, useToast } from '../../ui/kit'
+import { AppBar, Empty, useToast } from '../../ui/kit'
+import { RouteMap } from '../../ui/Map'
+import { AddressSheet } from './AddressSheet'
 import type { CustomerNav } from './CustomerApp'
 
 const TIPS = [0, 20, 50, 100]
@@ -17,13 +19,9 @@ export default function Checkout({ nav }: { nav: CustomerNav }) {
 
   const [name, setName] = useState(p.name)
   const [phone, setPhone] = useState(p.phone)
-  const [estate, setEstate] = useState(p.estate)
-  const [landmark, setLandmark] = useState(p.landmark)
   const [note, setNote] = useState('')
   const [tip, setTip] = useState(20)
   const [payment, setPayment] = useState<PaymentMethod>(shop?.mpesaTill ? 'mpesa_till' : 'cash')
-  const [pin, setPin] = useState<{ lat: number; lng: number } | undefined>()
-  const [pinMsg, setPinMsg] = useState('')
   const [addrOpen, setAddrOpen] = useState(!p.landmark)
   const [tried, setTried] = useState(false)
 
@@ -41,22 +39,9 @@ export default function Checkout({ nav }: { nav: CustomerNav }) {
   const errors = {
     name: !name.trim() ? 'Add your name so the rider knows who to ask for' : '',
     phone: !validPhone(phone) ? 'Use a number like 0712 345 678' : '',
-    landmark: landmark.trim().length < 5 ? 'Describe where the rider should come' : '',
+    landmark: p.landmark.trim().length < 5 ? 'Describe where the rider should come' : '',
   }
   const ok = !errors.name && !errors.phone && !errors.landmark
-
-  const locate = () => {
-    if (!navigator.geolocation) return setPinMsg('Location is not available on this phone.')
-    setPinMsg('Finding you…')
-    navigator.geolocation.getCurrentPosition(
-      (pos) => {
-        setPin({ lat: pos.coords.latitude, lng: pos.coords.longitude })
-        setPinMsg('Pin added. The rider can open it in Maps.')
-      },
-      () => setPinMsg("Couldn't get your location. The landmark is enough."),
-      { enableHighAccuracy: true, timeout: 10000 },
-    )
-  }
 
   const place = () => {
     setTried(true)
@@ -64,8 +49,8 @@ export default function Checkout({ nav }: { nav: CustomerNav }) {
       if (errors.landmark) setAddrOpen(true)
       return
     }
-    const customer = { name: name.trim(), phone: phone.replace(/\s/g, ''), estate, landmark: landmark.trim() }
-    const order = store.placeOrder({ customer, note, tip, payment, pin })
+    const customer = { ...p, name: name.trim(), phone: phone.replace(/\s/g, '') }
+    const order = store.placeOrder({ customer, note, tip, payment })
     if (order) {
       toast(`Order sent to ${shop.owner}`, 'check')
       nav.afterOrder(order.id)
@@ -81,16 +66,21 @@ export default function Checkout({ nav }: { nav: CustomerNav }) {
           <Icon name="pin" />
           <h2>Delivery address</h2>
         </div>
+        <RouteMap from={shop} to={store.here} shop={shop} riderProgress={null} className="checkout-map" pad={[40, 30]} />
         <button className={`address ${tried && errors.landmark ? 'has-error' : ''}`} onClick={() => setAddrOpen(true)}>
           <div className="grow">
-            <b>{estate}</b>
-            <small>{landmark || 'Add a landmark for the rider'}</small>
+            <b>
+              {p.estate}
+              {streetOnly(p.place, p.estate) ? <span className="muted"> · {streetOnly(p.place, p.estate)}</span> : null}
+            </b>
+            <small>{p.landmark || 'Add a landmark for the rider'}</small>
           </div>
           <span className="text-btn">Change</span>
         </button>
         <div className="eta-row">
           <Icon name="clock" size={18} />
           Arrives in about <b>{etaLabel(shop)}</b>
+          <span className="muted"> · {shop.distanceKm} km by road</span>
         </div>
       </section>
 
@@ -189,32 +179,7 @@ export default function Checkout({ nav }: { nav: CustomerNav }) {
         </button>
       </div>
 
-      <Sheet open={addrOpen} onClose={() => setAddrOpen(false)} title="Delivery address">
-        <div className="form">
-          <div className="field">
-            <span>Estate</span>
-            <div className="chips wrap">
-              {ESTATES.map((e) => (
-                <button key={e} className={`chip ${estate === e ? 'on' : ''}`} onClick={() => setEstate(e)}>
-                  {e}
-                </button>
-              ))}
-            </div>
-          </div>
-          <label className="field">
-            <span>Landmark</span>
-            <textarea rows={3} value={landmark} onChange={(e) => setLandmark(e.target.value)} placeholder="Blue gate next to AIC church, 3rd house on the left" />
-            {tried && errors.landmark && <small className="error">{errors.landmark}</small>}
-          </label>
-          <button className="btn btn-soft" onClick={locate}>
-            <Icon name="navigation" size={18} /> Use my current location
-          </button>
-          {pinMsg && <small className="hint-text">{pinMsg}</small>}
-          <button className="btn btn-primary btn-block" onClick={() => setAddrOpen(false)}>
-            Done
-          </button>
-        </div>
-      </Sheet>
+      <AddressSheet open={addrOpen} onClose={() => setAddrOpen(false)} title="Delivery address" />
     </div>
   )
 }

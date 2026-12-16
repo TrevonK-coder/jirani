@@ -13,16 +13,26 @@
 - Rider app: online switch, step-by-step delivery, earnings and tips
 - **Daily pass** business model with sale guarantee (M-Pesa payment simulated). See BUSINESS_MODEL.md
 
-## v0.3: Real backend (pilot-ready)
+## v0.3: Real map of Kenya ✅
+- Real OpenStreetMap map (MapLibre + OpenFreeMap tiles), light and dark
+- 17 real Eldoret estates; demo shops placed on real roads
+- Drop-a-pin delivery address with GPS and street names
+- Distances, ride times and routes measured along real roads (OSRM)
+- Shops map on Home, shop location map, route on checkout, live tracking map, rider route + Google Maps navigation
+- See MAPS.md for data sources and what to change before launch
+
+## v0.4: Real backend (pilot-ready)
 - [ ] Agree on architecture with the team (review the friend's proposal)
 - [ ] Phone number + OTP login (Africa's Talking or Supabase phone auth)
 - [ ] Move data to a real database (`supabase/schema.sql` is the draft)
 - [ ] Live order updates (realtime) so shop and rider see orders instantly
 - [ ] SMS fallback: shop gets an SMS for every new order (not every mama mboga keeps data on)
 - [ ] Shop onboarding: register shop, add items, invite own riders by phone
-- [ ] Shops sorted by distance from the customer
+- [ ] Rider app shares live GPS; customer map follows the real boda (`rider_locations`)
+- [ ] Delivery radius per shop and distance-based delivery fee
+- [ ] Move routing and street lookups off the free community servers (see MAPS.md)
 
-## v0.4: Payments
+## v0.5: Payments
 - [ ] Daily pass via M-Pesa STK push, refunds via B2C (or free next-day pass)
 - [ ] M-Pesa STK push via Daraja (needs a Safaricom Paybill/Till and Daraja go-live approval, so start early)
 - [ ] Payment confirmation shown automatically to the shop and rider

@@ -1,8 +1,9 @@
 import { useState } from 'react'
-import { ESTATES } from '../../data/seed'
+import { streetOnly } from '../../geo'
 import { ksh, orderTotal, useStore, validPhone } from '../../store'
 import { Icon } from '../../ui/Icon'
 import { AppBar, Sheet, useToast } from '../../ui/kit'
+import { AddressSheet } from './AddressSheet'
 import type { CustomerNav } from './CustomerApp'
 
 export default function Account({ nav }: { nav: CustomerNav }) {
@@ -12,8 +13,7 @@ export default function Account({ nav }: { nav: CustomerNav }) {
   const [edit, setEdit] = useState(false)
   const [name, setName] = useState(p.name)
   const [phone, setPhone] = useState(p.phone)
-  const [estate, setEstate] = useState(p.estate)
-  const [landmark, setLandmark] = useState(p.landmark)
+  const [addrOpen, setAddrOpen] = useState(false)
   const [resetOpen, setResetOpen] = useState(false)
 
   const delivered = store.orders.filter((o) => o.status === 'delivered')
@@ -50,13 +50,13 @@ export default function Account({ nav }: { nav: CustomerNav }) {
       </div>
 
       <div className="menu">
-        <button onClick={() => setEdit(true)}>
+        <button onClick={() => setAddrOpen(true)}>
           <Icon name="pin" />
           <span className="grow">
             Delivery address
             <small>
               {p.estate}
-              {p.landmark ? ` · ${p.landmark}` : ''}
+              {p.landmark ? ` · ${p.landmark}` : streetOnly(p.place, p.estate) ? ` · ${streetOnly(p.place, p.estate)}` : ''}
             </small>
           </span>
           <Icon name="chevronRight" size={18} />
@@ -83,7 +83,7 @@ export default function Account({ nav }: { nav: CustomerNav }) {
           <Icon name="chevronRight" size={18} />
         </button>
       </div>
-      <p className="fine">Jirani v0.2 preview · Made for Eldoret 🇰🇪</p>
+      <p className="fine">Jirani v0.3 preview · Made for Eldoret 🇰🇪</p>
 
       <Sheet open={edit} onClose={() => setEdit(false)} title="Your details">
         <div className="form">
@@ -96,25 +96,11 @@ export default function Account({ nav }: { nav: CustomerNav }) {
             <input value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="07XX XXX XXX" inputMode="tel" />
             {phone && !validPhone(phone) && <small className="error">Use a number like 0712 345 678</small>}
           </label>
-          <div className="field">
-            <span>Estate</span>
-            <div className="chips wrap">
-              {ESTATES.map((e) => (
-                <button key={e} className={`chip ${estate === e ? 'on' : ''}`} onClick={() => setEstate(e)}>
-                  {e}
-                </button>
-              ))}
-            </div>
-          </div>
-          <label className="field">
-            <span>Landmark</span>
-            <textarea rows={2} value={landmark} onChange={(e) => setLandmark(e.target.value)} placeholder="Blue gate next to AIC church" />
-          </label>
           <button
             className="btn btn-primary btn-block"
             disabled={!!phone && !validPhone(phone)}
             onClick={() => {
-              store.saveProfile({ name: name.trim(), phone: phone.replace(/\s/g, ''), estate, landmark: landmark.trim() })
+              store.saveProfile({ name: name.trim(), phone: phone.replace(/\s/g, '') })
               setEdit(false)
               toast('Details saved')
             }}
@@ -123,6 +109,8 @@ export default function Account({ nav }: { nav: CustomerNav }) {
           </button>
         </div>
       </Sheet>
+
+      <AddressSheet open={addrOpen} onClose={() => setAddrOpen(false)} title="Delivery address" />
 
       <Sheet open={resetOpen} onClose={() => setResetOpen(false)} title="Reset the demo?">
         <p className="sheet-text">This clears all demo orders and puts the sample shops, items and riders back.</p>

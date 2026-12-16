@@ -4,6 +4,8 @@ import type { Order } from '../../types'
 import { Icon } from '../../ui/Icon'
 import { AppBar, CallLink, Empty, Switch, useToast } from '../../ui/kit'
 import { CATEGORIES } from '../../ui/visuals'
+import { RouteMap } from '../../ui/Map'
+import { googleDirections, streetOnly } from '../../geo'
 
 const RIDER_KEY = 'jirani-me-rider'
 
@@ -156,8 +158,11 @@ function Job({ order }: { order: Order }) {
   const pickedUp = order.status === 'picked_up'
   const cash = order.payment === 'cash'
 
+  const target = pickedUp ? order.pin : { lat: shop.lat, lng: shop.lng }
+
   return (
     <article className="job">
+      <RouteMap from={shop} to={order.pin} shop={shop} riderProgress={null} className="job-map" pad={[30, 30]} />
       <ol className="job-steps">
         <li className={pickedUp ? 'done' : 'now'}>
           <span className="js-dot">{pickedUp ? <Icon name="check" size={14} stroke={3} /> : 1}</span>
@@ -176,7 +181,8 @@ function Job({ order }: { order: Order }) {
             <small>Deliver to</small>
             <b>{order.customerName}</b>
             <small>
-              {order.estate} · {order.landmark}
+              {order.estate}
+              {streetOnly(order.place, order.estate) ? ` · ${streetOnly(order.place, order.estate)}` : ''} · {order.landmark}
             </small>
           </div>
           <CallLink phone={order.customerPhone} label={`Call ${order.customerName}`} variant="round" />
@@ -207,11 +213,9 @@ function Job({ order }: { order: Order }) {
       </div>
 
       <div className="job-actions">
-        {order.pin && (
-          <a className="btn btn-soft" href={`https://www.google.com/maps/dir/?api=1&destination=${order.pin.lat},${order.pin.lng}`} target="_blank" rel="noreferrer">
-            <Icon name="navigation" size={18} /> Directions
-          </a>
-        )}
+        <a className="btn btn-soft" href={googleDirections(target)} target="_blank" rel="noreferrer" aria-label={pickedUp ? 'Directions to the customer in Google Maps' : 'Directions to the shop in Google Maps'}>
+          <Icon name="navigation" size={18} /> {pickedUp ? 'To customer' : 'To shop'}
+        </a>
         {!pickedUp ? (
           <button
             className="btn btn-primary btn-lg grow"

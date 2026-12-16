@@ -1,10 +1,11 @@
 import { useMemo, useState } from 'react'
-import { ESTATES } from '../../data/seed'
+import { streetOnly } from '../../geo'
 import { etaLabel, isActive, ksh, statusLabel, useStore } from '../../store'
 import type { Shop, ShopCategory } from '../../types'
 import { Icon } from '../../ui/Icon'
-import { Sheet, useToast } from '../../ui/kit'
+import { ShopsMap } from '../../ui/Map'
 import { CATEGORIES, ShopCover } from '../../ui/visuals'
+import { AddressSheet } from './AddressSheet'
 import type { CustomerNav } from './CustomerApp'
 
 const greeting = () => {
@@ -14,11 +15,10 @@ const greeting = () => {
 
 export default function Home({ nav }: { nav: CustomerNav }) {
   const store = useStore()
-  const toast = useToast()
   const [cat, setCat] = useState<ShopCategory | 'all'>('all')
   const [addrOpen, setAddrOpen] = useState(false)
-  const [estate, setEstate] = useState(store.profile.estate)
-  const [landmark, setLandmark] = useState(store.profile.landmark)
+  const [view, setView] = useState<'list' | 'map'>('list')
+  const [picked, setPicked] = useState<string | null>(null)
 
   const emojisFor = useMemo(() => {
     const m: Record<string, string[]> = {}
@@ -29,7 +29,11 @@ export default function Home({ nav }: { nav: CustomerNav }) {
   const shops = store.shops
     .filter((s) => cat === 'all' || s.category === cat)
     .sort((a, b) => Number(b.isOpen) - Number(a.isOpen) || a.distanceKm - b.distanceKm)
-  const fastest = [...store.shops].filter((s) => s.isOpen).sort((a, b) => a.prepMins + a.distanceKm * 4 - (b.prepMins + b.distanceKm * 4)).slice(0, 4)
+  const fastest = [...store.shops]
+    .filter((s) => s.isOpen)
+    .sort((a, b) => a.prepMins + (a.rideMins ?? 0) - (b.prepMins + (b.rideMins ?? 0)))
+    .slice(0, 4)
+  const pickedShop = shops.find((s) => s.id === picked)
   const live = store.orders.find(isActive)
   const first = store.profile.name.split(' ')[0]
 
@@ -41,7 +45,9 @@ export default function Home({ nav }: { nav: CustomerNav }) {
           <span>
             <Icon name="pin" size={18} />
             {store.profile.estate}
-            {store.profile.landmark && <em> · {store.profile.landmark}</em>}
+            {(store.profile.landmark || streetOnly(store.profile.place, store.profile.estate)) && (
+              <em> · {store.profile.landmark || streetOnly(store.profile.place, store.profile.estate)}</em>
+            )}
             <Icon name="chevronDown" size={16} />
           </span>
         </button>
@@ -115,50 +121,41 @@ export default function Home({ nav }: { nav: CustomerNav }) {
       <section>
         <div className="section-head">
           <h2>{cat === 'all' ? 'All shops near you' : CATEGORIES[cat].label}</h2>
-          <small>{shops.length} shops</small>
-        </div>
-        <div className="shop-list">
-          {shops.map((s) => (
-            <ShopCard key={s.id} shop={s} emojis={emojisFor[s.id] ?? []} onOpen={() => nav.openShop(s.id)} />
-          ))}
-        </div>
-      </section>
-
-      <Sheet open={addrOpen} onClose={() => setAddrOpen(false)} title="Where should we deliver?">
-        <div className="form">
-          <label className="field">
-            <span>Estate</span>
-            <div className="chips wrap">
-              {ESTATES.map((e) => (
-                <button key={e} className={`chip ${estate === e ? 'on' : ''}`} onClick={() => setEstate(e)}>
-                  {e}
-                </button>
-              ))}
-            </div>
-          </label>
-          <label className="field">
-            <span>Landmark (what the rider looks for)</span>
-            <textarea rows={2} value={landmark} onChange={(e) => setLandmark(e.target.value)} placeholder="Blue gate next to AIC church, 3rd house on the left" />
-          </label>
-          <button
-            className="btn btn-primary btn-block"
-            onClick={() => {
-              store.saveProfile({ estate, landmark: landmark.trim() })
-              setAddrOpen(false)
-              toast('Delivery address saved', 'pin')
-            }}
-          >
-            Save address
+          <button className="view-toggle" onClick={() => setView(view === 'list' ? 'map' : 'list')} aria-pressed={view === 'map'}>
+            <Icon name={view === 'list' ? 'map' : 'list'} size={16} />
+            {view === 'list' ? 'Map' : 'List'}
           </button>
         </div>
-      </Sheet>
+        {view === 'map' ? (
+          <div className="shops-map">
+            <ShopsMap here={store.here} shops={shops} selected={picked} onSelect={setPicked} className="shops-map-canvas" />
+            {pickedShop ? (
+              <div className="map-card">
+                <ShopCard shop={pickedShop} emojis={emojisFor[pickedShop.id] ?? []} onOpen={() => nav.openShop(pickedShop.id)} compact />
+              </div>
+            ) : (
+              <p className="map-hint">
+                {shops.length} shops · tap a pin to see the shop
+              </p>
+            )}
+          </div>
+        ) : (
+          <div className="shop-list">
+            {shops.map((s) => (
+              <ShopCard key={s.id} shop={s} emojis={emojisFor[s.id] ?? []} onOpen={() => nav.openShop(s.id)} />
+            ))}
+          </div>
+        )}
+      </section>
+
+      <AddressSheet open={addrOpen} onClose={() => setAddrOpen(false)} />
     </div>
   )
 }
 
-export function ShopCard({ shop, emojis, onOpen }: { shop: Shop; emojis: string[]; onOpen: () => void }) {
+export function ShopCard({ shop, emojis, onOpen, compact }: { shop: Shop; emojis: string[]; onOpen: () => void; compact?: boolean }) {
   return (
-    <button className={`shop-card ${shop.isOpen ? '' : 'is-closed'}`} onClick={onOpen}>
+    <button className={`shop-card ${shop.isOpen ? '' : 'is-closed'} ${compact ? 'compact' : ''}`} onClick={onOpen}>
       <div className="shop-card-cover">
         <ShopCover category={shop.category} emojis={emojis} closed={!shop.isOpen} />
         {!shop.isOpen && <span className="closed-tag">Closed · opens {shop.hours.split('–')[0].trim()}</span>}

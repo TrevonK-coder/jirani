@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react'
+import { streetOnly } from '../../geo'
 import { clock, isActive, itemCount, ksh, orderTotal, statusLabel, subtotal, timeAgo, useStore, validPhone } from '../../store'
 import type { Item, Order, OrderStatus, Shop } from '../../types'
 import { Icon } from '../../ui/Icon'
@@ -232,7 +233,8 @@ function MerchantOrder({ order }: { order: Order }) {
       <div className="addr-mini">
         <Icon name="pin" size={18} />
         <span>
-          <b>{order.estate}</b> · {order.landmark}
+          <b>{order.estate}</b>
+          {streetOnly(order.place, order.estate) ? ` · ${streetOnly(order.place, order.estate)}` : ''} · {order.landmark}
         </span>
       </div>
       {order.note && (
