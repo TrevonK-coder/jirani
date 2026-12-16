@@ -1,0 +1,52 @@
+# Opens the live Jirani and Nipeleke sites in Safari on an iPhone simulator
+# (real iOS, real Safari) and publishes screenshots on the "iphone-test" pre-release.
+# No Apple developer account needed. macOS minutes count 10× against the free quota,
+# so this only runs when started by hand: Actions → "iPhone simulator test" → Run workflow.
+name: iPhone simulator test
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  safari:
+    runs-on: macos-latest
+    timeout-minutes: 25
+    steps:
+      - name: Start an iPhone simulator
+        run: |
+          xcrun simctl list devices available | grep -E "iPhone" | head -20
+          UDID=$(xcrun simctl list devices available -j | python3 -c "
+          import json,sys
+          d=json.load(sys.stdin)['devices']
+          phones=[x for rt,ds in d.items() if 'iOS' in rt for x in ds if x['name'].startswith('iPhone') and 'Pro' not in x['name'] and 'Plus' not in x['name'] and 'Max' not in x['name']]
+          phones=phones or [x for rt,ds in d.items() if 'iOS' in rt for x in ds if x['name'].startswith('iPhone')]
+          print(phones[-1]['udid'])")
+          echo "UDID=$UDID" >> $GITHUB_ENV
+          xcrun simctl boot "$UDID"
+          xcrun simctl bootstatus "$UDID" -b
+          # Put the phone in Eldoret (Elgon View) for "My location"
+          xcrun simctl location "$UDID" set 0.4855,35.2745 || true
+          xcrun simctl privacy "$UDID" grant location com.apple.mobilesafari || true
+
+      - name: Open the apps in Safari and take screenshots
+        run: |
+          mkdir -p shots
+          snap() { xcrun simctl openurl "$UDID" "$1"; sleep "$2"; xcrun simctl io "$UDID" screenshot "shots/$3.png"; }
+          snap "https://jirani.gladtobuild.tech/" 25 1-jirani-welcome
+          snap "https://jirani.gladtobuild.tech/?v=2" 12 2-jirani-again
+          snap "https://nipeleke.gladtobuild.tech/" 25 3-nipeleke
+          xcrun simctl list devices booted > shots/device.txt
+
+      - name: Publish screenshots
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          ls shots || exit 0
+          find shots -type f -size 0 -delete
+          gh release delete iphone-test --yes --cleanup-tag -R "$GITHUB_REPOSITORY" 2>/dev/null || true
+          gh release create iphone-test shots/* --prerelease -R "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
+            --title "iPhone simulator test" --notes "Safari on an iPhone simulator, run ${{ github.run_number }}."
