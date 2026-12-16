@@ -32,7 +32,6 @@ jobs:
         with:
           distribution: temurin
           java-version: 21
-          cache: gradle
 
       - name: Build the web app
         run: |
@@ -42,12 +41,15 @@ jobs:
       - name: Copy it into the Android project
         run: npx cap sync android
 
+      - uses: gradle/actions/setup-gradle@v4
+
       - name: Build the APK
         working-directory: android
         env:
           APP_VERSION_CODE: ${{ github.run_number }}
           APP_VERSION_NAME: 0.4.${{ github.run_number }}-test
-        run: ./gradlew assembleDebug --no-daemon
+        # Retry once: the Gradle download sometimes times out on GitHub's machines.
+        run: ./gradlew assembleDebug --no-daemon || (sleep 20 && ./gradlew assembleDebug --no-daemon)
 
       - name: Publish to the android-test pre-release
         env:
