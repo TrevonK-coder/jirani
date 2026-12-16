@@ -4,6 +4,7 @@
 import maplibregl from 'maplibre-gl'
 import type * as GeoJSON from 'geojson'
 import 'maplibre-gl/dist/maplibre-gl.css'
+import './maps.css'
 import { useEffect, useRef, useState } from 'react'
 import type { LatLng, Route } from '../geo'
 import { fetchRoute, pointAlong } from '../geo'
@@ -74,6 +75,57 @@ const homePin = () => el('map-pin home', '<span><i>🏠</i></span>', 'Your drop-
 const riderPin = () => el('map-pin rider', '<span><i>🏍️</i></span>', 'Rider')
 const youDot = () => el('map-you', '', 'You')
 
+/** A small label that opens when a marker is tapped. */
+export function tip(html: string) {
+  return new maplibregl.Popup({ className: 'map-tip', closeButton: false, offset: 22, maxWidth: '240px' }).setHTML(html)
+}
+export const esc = (t: string) => t.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!)
+
+/**
+ * When the user pans or zooms the map themselves, offer a "Re-centre" button that puts the
+ * view back. `fit` is the latest way to frame the map; set fit.current wherever the view is framed.
+ */
+export function useRecenter(map: maplibregl.Map | null, bottom = 12) {
+  const [moved, setMovedState] = useState(false)
+  const movedRef = useRef(false)
+  const setMoved = (v: boolean) => {
+    movedRef.current = v
+    setMovedState(v)
+  }
+  const fit = useRef<(() => void) | null>(null)
+  useEffect(() => {
+    if (!map) return
+    const user = (e: { originalEvent?: unknown }) => {
+      if (!e.originalEvent) return
+      movedRef.current = true
+      setMovedState(true)
+    }
+    map.on('dragstart', user)
+    map.on('zoomstart', user)
+    return () => {
+      map.off('dragstart', user)
+      map.off('zoomstart', user)
+    }
+  }, [map])
+  const button = moved ? (
+    <button
+      className="map-recenter"
+      style={{ bottom }}
+      onClick={() => {
+        fit.current?.()
+        setMoved(false)
+      }}
+    >
+      <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" aria-hidden="true">
+        <circle cx="12" cy="12" r="3" />
+        <path d="M12 2v4M12 18v4M2 12h4M18 12h4" />
+      </svg>
+      Re-centre
+    </button>
+  ) : null
+  return { fit, button, setMoved, movedRef }
+}
+
 export function MapFrame({ refEl, failed, className, children }: { refEl: React.RefObject<HTMLDivElement | null>; failed: boolean; className?: string; children?: React.ReactNode }) {
   return (
     <div className={`map-frame ${className ?? ''}`}>
@@ -105,6 +157,7 @@ export function RouteMap({ from, to, shop, riderProgress, className, pad = [70, 
   const shown = useRef<[number, number] | null>(null)
   const fromKey = `${from.lat},${from.lng}`
   const toKey = `${to.lat},${to.lng}`
+  const { fit, button } = useRecenter(map)
 
   useEffect(() => {
     let live = true
@@ -136,11 +189,13 @@ export function RouteMap({ from, to, shop, riderProgress, className, pad = [70, 
         paint: { 'line-color': BRAND, 'line-width': 5, ...(route.real ? {} : { 'line-dasharray': [1.5, 1.5] }) },
       })
     }
-    const a = new maplibregl.Marker({ element: shopPin(shop), anchor: 'bottom' }).setLngLat(ll(from)).addTo(map)
-    const b = new maplibregl.Marker({ element: homePin(), anchor: 'bottom' }).setLngLat(ll(to)).addTo(map)
+    const a = new maplibregl.Marker({ element: shopPin(shop), anchor: 'bottom' }).setLngLat(ll(from)).setPopup(tip(`${esc(shop.name)}<small>Pickup</small>`)).addTo(map)
+    const b = new maplibregl.Marker({ element: homePin(), anchor: 'bottom' }).setLngLat(ll(to)).setPopup(tip(`Drop-off<small>${route.km.toFixed(1)} km by road · about ${route.mins} min</small>`)).addTo(map)
     const bounds = new maplibregl.LngLatBounds()
     route.coords.forEach((c) => bounds.extend(c))
-    map.fitBounds(bounds, { padding: { top: pad[0] + 44, bottom: pad[1], left: 40, right: 40 }, maxZoom: 16.5, duration: 0 })
+    const frame = (duration: number) => map.fitBounds(bounds, { padding: { top: pad[0] + 44, bottom: pad[1], left: 40, right: 40 }, maxZoom: 16.5, duration })
+    frame(0)
+    fit.current = () => frame(600)
     return () => {
       a.remove()
       b.remove()
@@ -159,7 +214,7 @@ export function RouteMap({ from, to, shop, riderProgress, className, pad = [70, 
     }
     const target = pointAlong(route.coords, riderProgress)
     if (!riderRef.current) {
-      riderRef.current = new maplibregl.Marker({ element: riderPin(), anchor: 'center' }).setLngLat(target).addTo(map)
+      riderRef.current = new maplibregl.Marker({ element: riderPin(), anchor: 'center' }).setLngLat(target).setPopup(tip('Rider<small>On the way</small>')).addTo(map)
       shown.current = target
       return
     }
@@ -186,7 +241,11 @@ export function RouteMap({ from, to, shop, riderProgress, className, pad = [70, 
     [],
   )
 
-  return <MapFrame refEl={ref} failed={failed} className={className} />
+  return (
+    <MapFrame refEl={ref} failed={failed} className={className}>
+      {button}
+    </MapFrame>
+  )
 }
 
 // ---------- shops near you ----------

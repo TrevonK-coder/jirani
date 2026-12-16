@@ -234,6 +234,14 @@ export async function searchPlaces(q: string): Promise<{ name: string; sub: stri
 
 // ---------- links ----------
 
+/** Turn-by-turn in Apple Maps (iPhone). Opens the Maps app on iPhone, the web map elsewhere. */
+export const appleDirections = (to: LatLng, from?: LatLng) =>
+  `https://maps.apple.com/?${from ? `saddr=${from.lat},${from.lng}&` : ''}daddr=${to.lat},${to.lng}&dirflg=d`
+
+/** A pinned place in Google Maps / Apple Maps. */
+export const googlePlace = (p: LatLng) => `https://www.google.com/maps/search/?api=1&query=${p.lat},${p.lng}`
+export const applePlace = (p: LatLng, name: string) => `https://maps.apple.com/?ll=${p.lat},${p.lng}&q=${encodeURIComponent(name)}`
+
 /** Turn-by-turn in Google Maps, for riders. */
 export const googleDirections = (to: LatLng, from?: LatLng) =>
   `https://www.google.com/maps/dir/?api=1${from ? `&origin=${from.lat},${from.lng}` : ''}&destination=${to.lat},${to.lng}&travelmode=driving`

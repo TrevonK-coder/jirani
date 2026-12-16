@@ -1,0 +1,8 @@
+/* Map extras: tap labels, re-centre button, directions chooser. */
+.maplibregl-popup.map-tip .maplibregl-popup-content { background: var(--surface); color: var(--ink); border-radius: 12px; padding: 8px 12px; font: 600 0.85rem/1.3 'Plus Jakarta Sans', system-ui, sans-serif; box-shadow: var(--shadow-lg); }
+.maplibregl-popup.map-tip .maplibregl-popup-content small { display: block; font-weight: 500; }
+.maplibregl-popup.map-tip.maplibregl-popup-anchor-bottom .maplibregl-popup-tip { border-top-color: var(--surface); }
+.maplibregl-popup.map-tip.maplibregl-popup-anchor-top .maplibregl-popup-tip { border-bottom-color: var(--surface); }
+.map-pin, .np-stop, .np-car { cursor: pointer; }
+.map-recenter { position: absolute; right: 10px; z-index: 4; display: inline-flex; align-items: center; gap: 6px; padding: 9px 13px; border-radius: 999px; background: var(--surface); color: var(--ink); font-weight: 700; font-size: 0.82rem; box-shadow: var(--shadow-lg); animation: enter 0.25s var(--ease); }
+.map-recenter:active { transform: scale(0.95); }

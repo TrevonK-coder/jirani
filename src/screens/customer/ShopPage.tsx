@@ -5,7 +5,7 @@ import { Icon } from '../../ui/Icon'
 import { Stepper, useToast } from '../../ui/kit'
 import { CATEGORIES, ShopCover } from '../../ui/visuals'
 import { SpotMap } from '../../ui/Map'
-import { googleDirections } from '../../geo'
+import { DirectionsButton } from '../../ui/Directions'
 import type { CustomerNav } from './CustomerApp'
 
 export default function ShopPage({ shopId, nav }: { shopId: string; nav: CustomerNav }) {
@@ -99,12 +99,12 @@ export default function ShopPage({ shopId, nav }: { shopId: string; nav: Custome
             Delivered by <b>{shop.owner}'s own rider</b> · Open {shop.hours}
           </span>
         </div>
-        <a className="where" href={googleDirections(shop)} target="_blank" rel="noreferrer" aria-label={`Open ${shop.name} in Google Maps`}>
+        <DirectionsButton className="where" to={shop} toLabel={shop.name} mode="place" ariaLabel={`Open ${shop.name} in Google Maps or Apple Maps`}>
           <SpotMap point={shop} shop={shop} className="where-map" />
           <span className="where-label">
-            <Icon name="pin" size={16} /> {shop.estate}, Eldoret · <u>Open in Google Maps</u>
+            <Icon name="pin" size={16} /> {shop.estate}, Eldoret · <u>Open in maps</u>
           </span>
-        </a>
+        </DirectionsButton>
         {!shop.isOpen && <p className="notice">This shop is closed right now. You can look around and order when it opens.</p>}
         {otherBasket && (
           <p className="notice notice-info">

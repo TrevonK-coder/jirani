@@ -96,7 +96,13 @@ function Home({
   const now = useNow(1000)
 
   const near = drivers.map((d) => ({ d, at: driverAt(d, rides, now) })).filter(({ d, at }) => d.online && haversineKm(at, pickup) < 4)
-  const nearby: Nearby[] = near.map(({ d, at }) => ({ id: d.id, lat: at.lat, lng: at.lng, emoji: VEHICLES[d.type].emoji }))
+  const nearby: Nearby[] = near.map(({ d, at }) => ({
+    id: d.id,
+    lat: at.lat,
+    lng: at.lng,
+    emoji: VEHICLES[d.type].emoji,
+    label: `${d.name} · ${VEHICLES[d.type].label} · ★ ${d.rating.toFixed(1)} · about ${roughEta(haversineKm(at, pickup))} min away`,
+  }))
   const counts = VEHICLE_ORDER.map((t) => [t, near.filter(({ d }) => d.type === t).length] as const).filter(([, n]) => n > 0)
 
   const locate = async () => {
@@ -411,7 +417,7 @@ function RideView({ ride: r }: { ride: Ride }) {
     r.status === 'searching'
       ? store.drivers
           .filter((d) => d.online && d.type === r.type)
-          .map((d) => ({ id: d.id, ...driverAt(d, store.rides, now), emoji: v.emoji }))
+          .map((d) => ({ id: d.id, ...driverAt(d, store.rides, now), emoji: v.emoji, label: `${d.name} · ${v.label}` }))
           .filter((n) => haversineKm(n, r.pickup) < 5)
       : []
 
@@ -438,7 +444,7 @@ function RideView({ ride: r }: { ride: Ride }) {
         dropoff={r.dropoff}
         trip={trip?.coords}
         approach={r.status === 'accepted' ? approach?.coords : undefined}
-        car={pos ? { pos, emoji: v.emoji } : null}
+        car={pos ? { pos, emoji: v.emoji, label: driver ? `${driver.name} · ${driver.colour} ${driver.model} · ${driver.plate}` : v.label } : null}
         nearby={nearby}
         fitKey={`${r.status}:${approach?.coords.length ?? 0}:${trip?.coords.length ?? 0}`}
         focus={r.status === 'accepted' && approach ? approach.coords : undefined}

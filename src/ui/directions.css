@@ -1,0 +1,6 @@
+/* Directions chooser: Google Maps or Apple Maps. */
+.maps-apps { display: flex; flex-direction: column; gap: 8px; }
+.maps-app { display: flex; align-items: center; gap: 14px; padding: 14px; border-radius: 16px; background: var(--bg); text-decoration: none; color: inherit; }
+.maps-app b, .maps-app small { display: block; }
+.maps-app-logo { width: 44px; height: 44px; border-radius: 12px; background: var(--surface); display: grid; place-items: center; flex: none; box-shadow: var(--shadow); }
+button.where { width: 100%; text-align: left; }

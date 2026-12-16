@@ -5,7 +5,8 @@ import { Icon } from '../../ui/Icon'
 import { AppBar, CallLink, Empty, Switch, useToast } from '../../ui/kit'
 import { CATEGORIES } from '../../ui/visuals'
 import { RouteMap } from '../../ui/Map'
-import { googleDirections, streetOnly } from '../../geo'
+import { streetOnly } from '../../geo'
+import { DirectionsButton } from '../../ui/Directions'
 
 const RIDER_KEY = 'jirani-me-rider'
 
@@ -213,9 +214,9 @@ function Job({ order }: { order: Order }) {
       </div>
 
       <div className="job-actions">
-        <a className="btn btn-soft" href={googleDirections(target)} target="_blank" rel="noreferrer" aria-label={pickedUp ? 'Directions to the customer in Google Maps' : 'Directions to the shop in Google Maps'}>
+        <DirectionsButton to={target} toLabel={pickedUp ? `${order.customerName}'s drop-off` : shop.name} ariaLabel={pickedUp ? 'Directions to the customer' : 'Directions to the shop'}>
           <Icon name="navigation" size={18} /> {pickedUp ? 'To customer' : 'To shop'}
-        </a>
+        </DirectionsButton>
         {!pickedUp ? (
           <button
             className="btn btn-primary btn-lg grow"

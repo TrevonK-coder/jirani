@@ -26,6 +26,10 @@ Jirani uses a real map of Kenya built on **OpenStreetMap**, the free, open world
 - **Order tracking:** full map with the route, the shop, your gate and the boda moving.
 - **Rider app:** route for each delivery plus "To shop" / "To customer" buttons that open
   Google Maps navigation.
+- **Directions:** every "Directions" / "Open in maps" button lets the rider or driver pick Google Maps or
+  Apple Maps (Apple Maps is listed first on iPhones).
+- **Interactive maps:** tap a shop, stop, rider or car on a map to see what it is; after you move a trip map
+  yourself, a "Re-centre" button puts the view back. Drivers can make their map bigger.
 - **Nipeleke (rides):** full-screen map to set the pickup, place search (Nominatim), road route and fare
   for each vehicle, the driver's approach and the trip on the map, driver directions. See NIPELEKE.md.
 

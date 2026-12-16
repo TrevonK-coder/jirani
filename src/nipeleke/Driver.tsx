@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { dayKey } from '../pricing'
-import { googleDirections, haversineKm } from '../geo'
+import { haversineKm } from '../geo'
+import { DirectionsButton } from '../ui/Directions'
 import { Icon } from '../ui/Icon'
 import { CallLink, Sheet, Switch, useToast } from '../ui/kit'
 import { useRoute } from '../ui/Map'
@@ -199,15 +200,28 @@ function Dashboard({ d, onSwitch, onExit }: { d: DriverT; onSwitch: () => void; 
   )
 }
 
+/** Map card that grows to most of the screen when tapped "Bigger map". */
+function useBig() {
+  const [big, setBig] = useState(false)
+  const toggle = (
+    <button className="np-expand" onClick={() => setBig((b) => !b)} aria-pressed={big}>
+      <Icon name={big ? 'close' : 'map'} size={15} /> {big ? 'Smaller' : 'Bigger map'}
+    </button>
+  )
+  return { cls: `np-dmap ${big ? 'big' : ''}`, toggle }
+}
+
 // ---------- waiting for trips ----------
 
 function Idle({ d, paid, onPass }: { d: DriverT; paid: boolean; onPass: () => void }) {
   const store = useRides()
   const now = useNow(1000)
   const pos = driverAt(d, store.rides, now)
+  const { cls, toggle } = useBig()
   return (
     <section className="np-dcard">
-      <TripMap className="np-dmap" pickup={pos} idle car={{ pos: [pos.lng, pos.lat], emoji: VEHICLES[d.type].emoji }} fitKey={String(Math.floor(now / 15000))} pad={{ top: 20, bottom: 20 }} />
+      {toggle}
+      <TripMap className={cls} pickup={pos} idle car={{ pos: [pos.lng, pos.lat], emoji: VEHICLES[d.type].emoji, label: `You · ${d.plate}` }} fitKey={String(Math.floor(now / 15000))} pad={{ top: 20, bottom: 20 }} />
       <div className="np-dcard-body">
         {d.online ? (
           <>
@@ -244,9 +258,11 @@ function Offer({ r, d }: { r: Ride; d: DriverT }) {
   const now = useNow(1000)
   const at = driverAt(d, store.rides, now)
   const toPickKm = haversineKm(at, r.pickup) * 1.35
+  const { cls, toggle } = useBig()
   return (
     <section className="np-dcard np-offer">
-      <TripMap className="np-dmap" pickup={r.pickup} dropoff={r.dropoff} car={{ pos: [at.lng, at.lat], emoji: VEHICLES[d.type].emoji }} fitKey={r.id} focus={[[at.lng, at.lat], [r.pickup.lng, r.pickup.lat], [r.dropoff.lng, r.dropoff.lat]]} pad={{ top: 20, bottom: 20 }} />
+      {toggle}
+      <TripMap className={cls} pickup={r.pickup} dropoff={r.dropoff} car={{ pos: [at.lng, at.lat], emoji: VEHICLES[d.type].emoji, label: 'You' }} fitKey={r.id} focus={[[at.lng, at.lat], [r.pickup.lng, r.pickup.lat], [r.dropoff.lng, r.dropoff.lat]]} pad={{ top: 20, bottom: 20 }} />
       <div className="np-dcard-body">
         <div className="row">
           <span className="new-pill">New trip</span>
@@ -320,16 +336,18 @@ function Job({ r, d }: { r: Ride; d: DriverT }) {
   }
 
   const step = r.status === 'accepted' ? 0 : r.status === 'arrived' ? 1 : 2
+  const { cls, toggle } = useBig()
 
   return (
     <section className="np-dcard np-job">
+      {toggle}
       <TripMap
-        className="np-dmap"
+        className={cls}
         pickup={r.pickup}
         dropoff={r.dropoff}
         trip={trip?.coords}
         approach={r.status === 'accepted' ? approach?.coords : undefined}
-        car={pos ? { pos, emoji: v.emoji } : null}
+        car={pos ? { pos, emoji: v.emoji, label: 'You' } : null}
         fitKey={`${r.status}:${approach?.coords.length ?? 0}:${trip?.coords.length ?? 0}`}
         focus={r.status === 'accepted' && approach ? approach.coords : undefined}
         pad={{ top: 20, bottom: 20 }}
@@ -359,9 +377,9 @@ function Job({ r, d }: { r: Ride; d: DriverT }) {
               <span className="np-dot from" /> Pickup: <b>{r.pickup.label}</b>
             </p>
             <div className="sheet-actions">
-              <a className="btn btn-soft" href={googleDirections(r.pickup, { lat: d.lat, lng: d.lng })} target="_blank" rel="noreferrer">
+              <DirectionsButton to={r.pickup} from={{ lat: d.lat, lng: d.lng }} toLabel={r.pickup.label}>
                 <Icon name="navigation" size={18} /> Directions
-              </a>
+              </DirectionsButton>
               <button className="btn btn-primary" onClick={() => store.arrive(r.id)}>
                 I've arrived
               </button>
@@ -384,9 +402,9 @@ function Job({ r, d }: { r: Ride; d: DriverT }) {
               <span className="np-dot to" /> Drop-off: <b>{r.dropoff.label}</b>
             </p>
             <div className="sheet-actions">
-              <a className="btn btn-soft" href={googleDirections(r.dropoff, r.pickup)} target="_blank" rel="noreferrer">
+              <DirectionsButton to={r.dropoff} from={r.pickup} toLabel={r.dropoff.label}>
                 <Icon name="navigation" size={18} /> Directions
-              </a>
+              </DirectionsButton>
               <button className="btn btn-dark" onClick={end}>
                 End trip
               </button>

@@ -3,12 +3,14 @@ import maplibregl from 'maplibre-gl'
 import type * as GeoJSON from 'geojson'
 import { useEffect, useRef, useState } from 'react'
 import type { LatLng } from '../geo'
-import { el, ll, MapFrame, useMap } from '../ui/maps'
+import { el, esc, ll, MapFrame, tip, useMap, useRecenter } from '../ui/maps'
 
 type Coords = [number, number][]
 export interface Nearby extends LatLng {
   id: string
   emoji: string
+  /** Shown when the car is tapped, e.g. "Kipruto · Boda · 2 min away". */
+  label?: string
 }
 
 const dark = () => window.matchMedia?.('(prefers-color-scheme: dark)').matches
@@ -24,7 +26,11 @@ function useNearby(map: maplibregl.Map | null, nearby: Nearby[] | undefined) {
       seen.add(n.id)
       const m = markers.current.get(n.id)
       if (m) m.setLngLat(ll(n))
-      else markers.current.set(n.id, new maplibregl.Marker({ element: el('np-car', `<i>${n.emoji}</i>`, 'Driver nearby') }).setLngLat(ll(n)).addTo(map))
+      else {
+        const m = new maplibregl.Marker({ element: el('np-car', `<i>${n.emoji}</i>`, 'Driver nearby') }).setLngLat(ll(n)).addTo(map)
+        if (n.label) m.setPopup(tip(esc(n.label)))
+        markers.current.set(n.id, m)
+      }
     }
     for (const [id, m] of markers.current) if (!seen.has(id)) (m.remove(), markers.current.delete(id))
   }, [map, nearby])
@@ -87,7 +93,7 @@ export interface TripMapProps {
   dropoff?: LatLng
   trip?: Coords // pickup → drop-off, real road
   approach?: Coords // driver → pickup, real road
-  car?: { pos: [number, number]; emoji: string } | null
+  car?: { pos: [number, number]; emoji: string; label?: string } | null
   nearby?: Nearby[]
   /** Re-fit the view when this changes. */
   fitKey: string
@@ -103,6 +109,7 @@ export function TripMap({ pickup, dropoff, trip, approach, car, nearby, fitKey, 
   const { ref, map, failed } = useMap({ center: pickup, zoom: 14.5 })
   const carRef = useRef<maplibregl.Marker | null>(null)
   const shown = useRef<[number, number] | null>(null)
+  const { fit, button, setMoved, movedRef } = useRecenter(map, pad.bottom > 100 ? pad.bottom + 10 : 12)
   useNearby(map, nearby)
 
   // Lines
@@ -123,8 +130,9 @@ export function TripMap({ pickup, dropoff, trip, approach, car, nearby, fitKey, 
   // Stops
   useEffect(() => {
     if (!map || idle) return
-    const ms = [new maplibregl.Marker({ element: el('np-stop from', '', 'Pickup') }).setLngLat(ll(pickup)).addTo(map)]
-    if (dropoff) ms.push(new maplibregl.Marker({ element: el('np-stop to', '', 'Drop-off') }).setLngLat(ll(dropoff)).addTo(map))
+    const name = (p: LatLng) => ('label' in p && typeof p.label === 'string' ? esc(p.label) : '')
+    const ms = [new maplibregl.Marker({ element: el('np-stop from', '', 'Pickup') }).setLngLat(ll(pickup)).setPopup(tip(`Pickup<small>${name(pickup)}</small>`)).addTo(map)]
+    if (dropoff) ms.push(new maplibregl.Marker({ element: el('np-stop to', '', 'Drop-off') }).setLngLat(ll(dropoff)).setPopup(tip(`Drop-off<small>${name(dropoff)}</small>`)).addTo(map))
     return () => ms.forEach((m) => m.remove())
   }, [map, pickup, dropoff, idle])
 
@@ -132,13 +140,17 @@ export function TripMap({ pickup, dropoff, trip, approach, car, nearby, fitKey, 
   useEffect(() => {
     if (!map) return
     const pts: Coords = focus?.length ? focus : [ll(pickup), ...(dropoff ? [ll(dropoff)] : []), ...(trip ?? []), ...(approach ?? [])]
-    if (pts.length < 2) {
-      map.easeTo({ center: ll(pickup), zoom: 15.5, padding: { top: pad.top, bottom: pad.bottom, left: 0, right: 0 }, duration: 600 })
-      return
+    const frame = () => {
+      if (pts.length < 2) return map.easeTo({ center: ll(pickup), zoom: 15.5, padding: { top: pad.top, bottom: pad.bottom, left: 0, right: 0 }, duration: 600 })
+      const b = new maplibregl.LngLatBounds(pts[0], pts[0])
+      pts.forEach((c) => b.extend(c))
+      map.fitBounds(b, { padding: { top: pad.top + 30, bottom: pad.bottom + 20, left: 50, right: 50 }, maxZoom: 16.5, duration: 700 })
     }
-    const b = new maplibregl.LngLatBounds(pts[0], pts[0])
-    pts.forEach((c) => b.extend(c))
-    map.fitBounds(b, { padding: { top: pad.top + 30, bottom: pad.bottom + 20, left: 50, right: 50 }, maxZoom: 16.5, duration: 700 })
+    fit.current = frame
+    // A waiting driver exploring the map keeps their view; trips re-frame on each new step.
+    if (idle && movedRef.current) return
+    frame()
+    setMoved(false)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [map, fitKey, !!trip, !!approach, pad.top, pad.bottom])
 
@@ -152,7 +164,8 @@ export function TripMap({ pickup, dropoff, trip, approach, car, nearby, fitKey, 
       return
     }
     if (!carRef.current) {
-      carRef.current = new maplibregl.Marker({ element: el('map-pin rider', `<span><i>${car.emoji}</i></span>`, 'Your driver') }).setLngLat(car.pos).addTo(map)
+      carRef.current = new maplibregl.Marker({ element: el('map-pin rider', `<span><i>${car.emoji}</i></span>`, car.label ?? 'Your driver') }).setLngLat(car.pos).addTo(map)
+      if (car.label) carRef.current.setPopup(tip(esc(car.label)))
       shown.current = car.pos
       return
     }
@@ -178,5 +191,9 @@ export function TripMap({ pickup, dropoff, trip, approach, car, nearby, fitKey, 
     [],
   )
 
-  return <MapFrame refEl={ref} failed={failed} className={className} />
+  return (
+    <MapFrame refEl={ref} failed={failed} className={className}>
+      {button}
+    </MapFrame>
+  )
 }
