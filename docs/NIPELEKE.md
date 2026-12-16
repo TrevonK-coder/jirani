@@ -62,7 +62,7 @@ src/nipeleke/
   Driver.tsx             pick driver, dashboard, daily pass, offer, current trip
   App.tsx, main.tsx      welcome and role picker
   nipeleke.css           styles on top of the Jirani design kit
-vercel.json              nipeleke.gladtobuild.tech → /nipeleke.html
+vercel.json              nipeleke.gladtobuild.tech → /nipeleke (serves nipeleke.html)
 ```
 It shares the map engine, geo helpers and design kit with Jirani. It can move to its own repo later
 if the team prefers (see BUSINESS_MODEL.md).
