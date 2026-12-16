@@ -73,6 +73,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           ls e2e/shots || exit 0
+          find e2e/shots -type f -size 0 -delete
           gh release delete emulator-test --yes --cleanup-tag 2>/dev/null || true
           gh release create emulator-test e2e/shots/* --prerelease --title "Android emulator test" \
             --notes "Emulator run ${{ github.run_number }} on ${GITHUB_SHA::7}: screenshots from a virtual Android 14 phone."

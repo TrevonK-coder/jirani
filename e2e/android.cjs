@@ -51,6 +51,7 @@ const check = (name, ok, info = '') => {
       log(`screenshot ${name}`)
     } catch (e) {
       log(`screenshot ${name} skipped: ${e.message.split('\n')[0]}`)
+      fs.rmSync(f, { force: true })
     }
   }
 
@@ -68,9 +69,23 @@ const check = (name, ok, info = '') => {
   log('debuggable WebViews: ' + adb(`shell "cat /proc/net/unix | grep -a webview_devtools_remote || true"`).split('\n').length)
 
   log('Connecting to the app WebView')
-  const webview = await within(90000, 'connect to the app WebView', device.webView({ pkg: PKG }))
-  const p = await within(60000, 'open WebView page', webview.page())
-  p.setDefaultTimeout(60000)
+  const errors = []
+  const connect = async () => {
+    const webview = await within(90000, 'connect to the app WebView', device.webView({ pkg: PKG }))
+    const page = await within(60000, 'open WebView page', webview.page())
+    page.setDefaultTimeout(60000)
+    page.on('pageerror', (e) => errors.push(e.message))
+    return page
+  }
+  let p = await connect()
+  /** Close and reopen the app (each person uses their own phone, so start fresh). */
+  const relaunch = async () => {
+    adb(`shell am force-stop ${PKG}`)
+    await new Promise((r) => setTimeout(r, 2000))
+    adb(`shell am start -W -n ${PKG}/.MainActivity`)
+    await new Promise((r) => setTimeout(r, 6000))
+    p = await connect()
+  }
   // Tap, and tap again if the next screen doesn't show up (the virtual phone is slow).
   const tapUntil = async (locator, next, tries = 3) => {
     for (let i = 1; i <= tries; i++) {
@@ -85,8 +100,6 @@ const check = (name, ok, info = '') => {
     }
   }
   log('Connected')
-  const errors = []
-  p.on('pageerror', (e) => errors.push(e.message))
   await p.waitForSelector('.role', { timeout: 60000 })
   await shot('welcome')
   check('App opens on the welcome screen', await p.locator('.role-customer').count())
@@ -137,7 +150,7 @@ const check = (name, ok, info = '') => {
     localStorage.setItem('jirani-role', 'shop')
     localStorage.setItem('jirani-my-shop', 'shop-chebet')
   })
-  await p.reload()
+  await relaunch()
   await p.waitForSelector('.m-order', { timeout: 30000 })
   await shot('shop-new-order')
   await p.getByRole('button', { name: 'Accept order' }).click({ noWaitAfter: true })
@@ -154,7 +167,7 @@ const check = (name, ok, info = '') => {
     localStorage.setItem('jirani-role', 'rider')
     localStorage.setItem('jirani-me-rider', id)
   }, s.orders[0].riderId)
-  await p.reload()
+  await relaunch()
   await p.waitForTimeout(5000)
   await shot('rider-job')
   await p.getByRole('button', { name: /picked it up/i }).click({ noWaitAfter: true })
@@ -167,7 +180,7 @@ const check = (name, ok, info = '') => {
 
   // Shop fees
   await p.evaluate(() => localStorage.setItem('jirani-role', 'shop'))
-  await p.reload()
+  await relaunch()
   await p.waitForSelector('.pass-card', { timeout: 30000 })
   await p.locator('.pass-card').click({ noWaitAfter: true })
   await p.waitForTimeout(800)
