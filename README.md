@@ -17,7 +17,10 @@ shop already knows.
 
 Order flow: `placed → accepted → assigned → picked_up → delivered` (or `cancelled`).
 
-## Current status: v0.1 clickable prototype
+## Business model
+Shops pay a **daily pass** (KSh 150–200) instead of a commission. No sale that day = refund. See [docs/BUSINESS_MODEL.md](docs/BUSINESS_MODEL.md).
+
+## Current status: v0.2 polished prototype
 
 - Runs fully in the browser. Data is stored in `localStorage` on the phone (demo data only, no server yet).
 - Open it in two browser tabs (one as customer, one as shop) and they stay in sync.
@@ -35,15 +38,15 @@ npm run build      # production build in dist/
 
 ```
 src/
-  types.ts            data model (Shop, Item, Rider, Order)
-  store.tsx           demo data store; the ONLY file to replace when we add a backend
-  data/seed.ts        demo Eldoret shops, items, riders
-  App.tsx             role picker (customer / shop / rider)
-  screens/
-    CustomerApp.tsx   shops → shop → checkout → order tracking
-    ShopApp.tsx       orders inbox, accept, assign rider, items Iko/Imeisha, prices
-    RiderApp.tsx      my deliveries, call, map, picked up / delivered
-    common.tsx        shared bits (top bar, status steps, order summary)
+  types.ts              data model (Shop, Item, Rider, Order, DayPass)
+  store.tsx             demo data store; the ONLY file to replace when we add a backend
+  pricing.ts            daily pass prices and guarantee rules
+  data/seed.ts          demo Eldoret shops, items, riders
+  App.tsx               welcome screen + role picker
+  ui/                   design kit: icons, sheets, toasts, steppers, map, shop covers
+  screens/customer/     home, shop, search, basket, checkout, tracking, orders, account
+  screens/shop/         orders board, items, riders, daily pass
+  screens/rider/        deliveries, online switch, earnings
 supabase/schema.sql   first database draft (not wired up yet)
 docs/                 roadmap and how we work together
 ```

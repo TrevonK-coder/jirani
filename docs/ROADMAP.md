@@ -6,7 +6,14 @@
 - Shop: accept/decline, assign own rider, Iko/Imeisha switch, edit prices
 - Rider: deliveries list, call, map, picked up / delivered
 
-## v0.2: Real backend (pilot-ready)
+## v0.2: Polished prototype + daily pass ✅
+- App-quality design: home with categories, shop pages with product tiles, basket, checkout with rider tips
+- Live order tracking with map, ETA, rider card and timeline
+- Shop dashboard: orders board with packing checklist, inventory, own riders management
+- Rider app: online switch, step-by-step delivery, earnings and tips
+- **Daily pass** business model with sale guarantee (M-Pesa payment simulated). See BUSINESS_MODEL.md
+
+## v0.3: Real backend (pilot-ready)
 - [ ] Agree on architecture with the team (review the friend's proposal)
 - [ ] Phone number + OTP login (Africa's Talking or Supabase phone auth)
 - [ ] Move data to a real database (`supabase/schema.sql` is the draft)
@@ -15,7 +22,8 @@
 - [ ] Shop onboarding: register shop, add items, invite own riders by phone
 - [ ] Shops sorted by distance from the customer
 
-## v0.3: Payments
+## v0.4: Payments
+- [ ] Daily pass via M-Pesa STK push, refunds via B2C (or free next-day pass)
 - [ ] M-Pesa STK push via Daraja (needs a Safaricom Paybill/Till and Daraja go-live approval, so start early)
 - [ ] Payment confirmation shown automatically to the shop and rider
 

@@ -1,0 +1,240 @@
+import { useState } from 'react'
+import { clock, etaRange, ksh, orderTotal, statusLabel, subtotal, useStore } from '../../store'
+import type { OrderStatus } from '../../types'
+import { Icon } from '../../ui/Icon'
+import { AppBar, CallLink, Empty, Sheet, useToast } from '../../ui/kit'
+import { CATEGORIES, TrackingMap } from '../../ui/visuals'
+import type { CustomerNav } from './CustomerApp'
+
+const STEPS: { status: OrderStatus; label: string }[] = [
+  { status: 'placed', label: 'Order sent' },
+  { status: 'accepted', label: 'Shop is packing' },
+  { status: 'assigned', label: 'Rider assigned' },
+  { status: 'picked_up', label: 'On the way' },
+  { status: 'delivered', label: 'Delivered' },
+]
+
+const SUB: Record<OrderStatus, (shop: string) => string> = {
+  placed: (s) => `${s} will confirm in a moment`,
+  accepted: (s) => `${s} is packing your items`,
+  assigned: (s) => `${s}'s rider is picking up your order`,
+  picked_up: () => 'Your rider is on the way. Keep your phone near.',
+  delivered: () => 'Enjoy! Thank you for buying local.',
+  cancelled: () => 'This order was cancelled.',
+}
+
+export default function Tracking({ orderId, nav }: { orderId: string; nav: CustomerNav }) {
+  const store = useStore()
+  const toast = useToast()
+  const [cancelOpen, setCancelOpen] = useState(false)
+  const order = store.orders.find((o) => o.id === orderId)
+  if (!order) return <Empty icon="receipt" title="Order not found" />
+
+  const shop = store.shops.find((s) => s.id === order.shopId)!
+  const rider = store.riders.find((r) => r.id === order.riderId)
+  const at = STEPS.findIndex((s) => s.status === order.status)
+  const [lo, hi] = etaRange(shop)
+  const etaFrom = order.createdAt + lo * 60000
+  const etaTo = order.createdAt + hi * 60000
+  const done = order.status === 'delivered'
+  const cancelled = order.status === 'cancelled'
+
+  // Demo helper: moves the order forward as if the shop and rider acted.
+  const advance = () => {
+    const next: Partial<Record<OrderStatus, () => void>> = {
+      placed: () => store.setStatus(order.id, 'accepted'),
+      accepted: () => {
+        const r = store.riders.find((x) => x.shopId === shop.id && x.online) ?? store.riders.find((x) => x.shopId === shop.id)
+        if (r) store.assignRider(order.id, r.id)
+        else toast('This shop has no riders yet', 'bike')
+      },
+      assigned: () => store.setStatus(order.id, 'picked_up'),
+      picked_up: () => store.setStatus(order.id, 'delivered'),
+    }
+    next[order.status]?.()
+  }
+
+  return (
+    <div className="tracking">
+      <div className="track-top">
+        <AppBar transparent onBack={nav.back} right={<span className="order-code">{order.id}</span>} />
+        {!cancelled && <TrackingMap status={order.status} shopEmoji={CATEGORIES[shop.category].emoji} />}
+      </div>
+
+      <div className={`track-panel ${cancelled ? 'flat' : ''}`}>
+        <div className="track-head">
+          <div>
+            <h1>{statusLabel[order.status]}</h1>
+            <p>{SUB[order.status](shop.owner)}</p>
+          </div>
+          {!done && !cancelled && (
+            <div className="eta-box">
+              <small>Arriving</small>
+              <b>{clock(etaFrom)}</b>
+              <small>– {clock(etaTo)}</small>
+            </div>
+          )}
+          {done && (
+            <div className="done-badge">
+              <Icon name="check" size={28} stroke={3} />
+            </div>
+          )}
+        </div>
+
+        {!cancelled && (
+          <div className="progress" aria-label={`Step ${at + 1} of ${STEPS.length}`}>
+            {STEPS.slice(0, 4).map((s, i) => (
+              <span key={s.status} className={i < at ? 'full' : i === at && !done ? 'now' : done ? 'full' : ''} />
+            ))}
+          </div>
+        )}
+
+        {rider && !done && !cancelled && (
+          <div className="rider-row">
+            <div className="avatar">{rider.name[0]}</div>
+            <div className="grow">
+              <b>{rider.name}</b>
+              <small>
+                {shop.owner}'s rider · <span className="plate">{rider.plate}</span>
+              </small>
+            </div>
+            <a className="round-btn" href={`sms:${rider.phone}`} aria-label={`Message ${rider.name}`}>
+              <Icon name="message" size={20} />
+            </a>
+            <CallLink phone={rider.phone} label={`Call ${rider.name}`} variant="round" />
+          </div>
+        )}
+
+        {order.payment === 'mpesa_till' && shop.mpesaTill && !done && !cancelled && (
+          <div className="pay-card">
+            <span className="mpesa-logo">M</span>
+            <div className="grow">
+              <b>Pay {ksh(orderTotal(order))} with M-Pesa</b>
+              <small>
+                Lipa na M-Pesa → Buy Goods → Till <b>{shop.mpesaTill}</b>
+              </small>
+            </div>
+          </div>
+        )}
+        {order.payment === 'cash' && !done && !cancelled && (
+          <div className="pay-card cash">
+            <span className="cash-logo">
+              <Icon name="cash" size={20} />
+            </span>
+            <div className="grow">
+              <b>Have {ksh(orderTotal(order))} ready</b>
+              <small>Pay the rider in cash when your order arrives</small>
+            </div>
+          </div>
+        )}
+
+        <h2 className="panel-h">Timeline</h2>
+        <ol className="timeline">
+          {STEPS.map((s, i) => {
+            const t = order.times?.[s.status]
+            const state = cancelled ? (t ? 'done' : 'todo') : i < at || done ? 'done' : i === at ? 'now' : 'todo'
+            return (
+              <li key={s.status} className={state}>
+                <span className="tl-dot">{state === 'done' && <Icon name="check" size={12} stroke={3} />}</span>
+                <span className="grow">{s.label}</span>
+                <small>{clock(t)}</small>
+              </li>
+            )
+          })}
+          {cancelled && (
+            <li className="bad">
+              <span className="tl-dot">
+                <Icon name="close" size={12} stroke={3} />
+              </span>
+              <span className="grow">Cancelled</span>
+              <small>{clock(order.times?.cancelled)}</small>
+            </li>
+          )}
+        </ol>
+
+        <h2 className="panel-h">Your order</h2>
+        <div className="mini-lines">
+          {order.lines.map((l) => (
+            <div key={l.itemId} className="row">
+              <span>
+                <span className="qty-tag">{l.qty}×</span> {l.emoji} {l.name}
+              </span>
+              <span>{ksh(l.price * l.qty)}</span>
+            </div>
+          ))}
+          <div className="row muted">
+            <span>Items</span>
+            <span>{ksh(subtotal(order.lines))}</span>
+          </div>
+          <div className="row muted">
+            <span>Delivery</span>
+            <span>{ksh(order.deliveryFee)}</span>
+          </div>
+          {order.tip > 0 && (
+            <div className="row muted">
+              <span>Rider tip</span>
+              <span>{ksh(order.tip)}</span>
+            </div>
+          )}
+          <div className="row total">
+            <span>Total · {order.payment === 'cash' ? 'Cash' : 'M-Pesa'}</span>
+            <span>{ksh(orderTotal(order))}</span>
+          </div>
+        </div>
+
+        <div className="addr-mini">
+          <Icon name="pin" size={18} />
+          <span>
+            <b>{order.estate}</b> · {order.landmark}
+          </span>
+        </div>
+        {order.note && (
+          <div className="addr-mini">
+            <Icon name="note" size={18} />
+            <span>{order.note}</span>
+          </div>
+        )}
+
+        <div className="panel-actions">
+          <CallLink phone={shop.phone} label={`Call ${shop.owner}`} />
+          {order.status === 'placed' && (
+            <button className="btn btn-soft danger" onClick={() => setCancelOpen(true)}>
+              Cancel order
+            </button>
+          )}
+        </div>
+
+        {!done && !cancelled && (
+          <div className="demo-box">
+            <span>
+              <b>Demo mode</b>
+              <small>See what happens next without switching phones</small>
+            </span>
+            <button className="btn btn-dark" onClick={advance}>
+              Next step <Icon name="chevronRight" size={16} />
+            </button>
+          </div>
+        )}
+      </div>
+
+      <Sheet open={cancelOpen} onClose={() => setCancelOpen(false)} title="Cancel this order?">
+        <p className="sheet-text">{shop.owner} hasn't started packing yet, so you can still cancel for free.</p>
+        <div className="sheet-actions">
+          <button className="btn btn-soft" onClick={() => setCancelOpen(false)}>
+            Keep order
+          </button>
+          <button
+            className="btn btn-danger"
+            onClick={() => {
+              store.setStatus(order.id, 'cancelled')
+              setCancelOpen(false)
+              toast('Order cancelled', 'close')
+            }}
+          >
+            Yes, cancel
+          </button>
+        </div>
+      </Sheet>
+    </div>
+  )
+}

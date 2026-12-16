@@ -101,3 +101,22 @@ alter table items enable row level security;
 alter table riders enable row level security;
 alter table orders enable row level security;
 alter table order_lines enable row level security;
+
+-- Daily pass: a shop pays once per day to be open (see docs/BUSINESS_MODEL.md).
+create type pass_status as enum ('pending', 'active', 'used', 'refunded');
+
+create table day_passes (
+  id uuid primary key default gen_random_uuid(),
+  shop_id uuid not null references shops on delete cascade,
+  day date not null,                       -- Africa/Nairobi calendar day
+  price integer not null,                  -- KES
+  mpesa_checkout_id text,                  -- STK push CheckoutRequestID
+  mpesa_receipt text,                      -- e.g. SHFX4PWDN
+  status pass_status not null default 'pending',
+  paid_at timestamptz,
+  refunded_at timestamptz,
+  unique (shop_id, day)
+);
+alter table day_passes enable row level security;
+-- A nightly job settles yesterday's passes: 'used' if the shop had a delivered order, else 'refunded'.
+-- A shop can only set shops.is_open = true when it has an 'active' pass for today (enforce in a policy or trigger).

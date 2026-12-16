@@ -1,0 +1,239 @@
+import { useState } from 'react'
+import { clock, ksh, orderTotal, useStore } from '../../store'
+import type { Order } from '../../types'
+import { Icon } from '../../ui/Icon'
+import { AppBar, CallLink, Empty, Switch, useToast } from '../../ui/kit'
+import { CATEGORIES } from '../../ui/visuals'
+
+const RIDER_KEY = 'jirani-me-rider'
+
+export default function RiderApp({ onExit }: { onExit: () => void }) {
+  const store = useStore()
+  const toast = useToast()
+  const [riderId, setRiderId] = useState<string | null>(() => {
+    try {
+      return localStorage.getItem(RIDER_KEY)
+    } catch {
+      return null
+    }
+  })
+  const pick = (id: string | null) => {
+    try {
+      if (id) localStorage.setItem(RIDER_KEY, id)
+      else localStorage.removeItem(RIDER_KEY)
+    } catch {
+      /* ignore */
+    }
+    setRiderId(id)
+  }
+  const rider = store.riders.find((r) => r.id === riderId)
+
+  if (!rider) {
+    return (
+      <div className="page login">
+        <AppBar title="Rider login" onBack={onExit} />
+        <div className="login-hero rider-hero">
+          <div className="login-icon">
+            <Icon name="bike" size={30} />
+          </div>
+          <h2>Deliver for your shop</h2>
+          <p>Get trips from the shop you ride for, plus every tip.</p>
+        </div>
+        <p className="demo-note">Demo: choose a rider. In the real app the shop invites you by SMS.</p>
+        <div className="pick-list">
+          {store.riders.map((r) => {
+            const shop = store.shops.find((s) => s.id === r.shopId)
+            return (
+              <button key={r.id} className="pick" onClick={() => pick(r.id)}>
+                <span className="avatar">{r.name[0]}</span>
+                <span className="grow">
+                  <b>{r.name}</b>
+                  <small>
+                    Rides for {shop?.name} · {r.plate}
+                  </small>
+                </span>
+                <Icon name="chevronRight" size={18} />
+              </button>
+            )
+          })}
+        </div>
+      </div>
+    )
+  }
+
+  const shop = store.shops.find((s) => s.id === rider.shopId)!
+  const mine = store.orders.filter((o) => o.riderId === rider.id)
+  const jobs = mine.filter((o) => o.status === 'assigned' || o.status === 'picked_up')
+  const today = (t: number) => new Date(t).toDateString() === new Date().toDateString()
+  const doneToday = mine.filter((o) => o.status === 'delivered' && today(o.updatedAt))
+  const earnings = doneToday.reduce((s, o) => s + o.deliveryFee + (o.tip || 0), 0)
+  const tips = doneToday.reduce((s, o) => s + (o.tip || 0), 0)
+
+  return (
+    <div className="rider-app">
+      <header className={`r-head ${rider.online ? 'on' : ''}`}>
+        <div className="r-top">
+          <button className="icon-btn" onClick={() => pick(null)} aria-label="Switch rider">
+            <Icon name="back" />
+          </button>
+          <div className="grow">
+            <small>Riding for</small>
+            <b>{shop.name}</b>
+          </div>
+          <div className="avatar">{rider.name[0]}</div>
+        </div>
+        <div className="r-status">
+          <div>
+            <h1>{rider.online ? "You're online" : "You're offline"}</h1>
+            <p>{rider.online ? `${shop.owner} can send you deliveries` : 'Go online to get deliveries'}</p>
+          </div>
+          <Switch
+            on={rider.online}
+            onChange={() => {
+              store.toggleRiderOnline(rider.id)
+              toast(rider.online ? 'You are offline' : 'You are online', 'power')
+            }}
+            label="Online"
+          />
+        </div>
+        <div className="earn">
+          <div>
+            <small>Today's earnings</small>
+            <b>{ksh(earnings)}</b>
+          </div>
+          <div>
+            <small>Trips</small>
+            <b>{doneToday.length}</b>
+          </div>
+          <div>
+            <small>Tips</small>
+            <b>{ksh(tips)}</b>
+          </div>
+        </div>
+      </header>
+
+      <div className="page">
+        <h2 className="list-h">{jobs.length ? `Current deliveries (${jobs.length})` : 'Current delivery'}</h2>
+        {jobs.length === 0 ? (
+          <Empty icon="bike" title="No deliveries right now" text={rider.online ? `When ${shop.owner} sends you an order, it shows here.` : 'You are offline.'} />
+        ) : (
+          jobs.map((o) => <Job key={o.id} order={o} />)
+        )}
+
+        {doneToday.length > 0 && (
+          <>
+            <h2 className="list-h">Completed today</h2>
+            <div className="order-list">
+              {doneToday.map((o) => (
+                <div key={o.id} className="order-row">
+                  <span className="order-thumb ok">
+                    <Icon name="check" size={20} stroke={2.5} />
+                  </span>
+                  <div className="grow">
+                    <b>{o.customerName}</b>
+                    <small>
+                      {o.estate} · {clock(o.times.delivered)}
+                    </small>
+                  </div>
+                  <div className="m-total">
+                    <b>+{ksh(o.deliveryFee + (o.tip || 0))}</b>
+                    {o.tip > 0 && <small>incl. {ksh(o.tip)} tip</small>}
+                  </div>
+                </div>
+              ))}
+            </div>
+          </>
+        )}
+      </div>
+    </div>
+  )
+}
+
+function Job({ order }: { order: Order }) {
+  const store = useStore()
+  const toast = useToast()
+  const shop = store.shops.find((s) => s.id === order.shopId)!
+  const pickedUp = order.status === 'picked_up'
+  const cash = order.payment === 'cash'
+
+  return (
+    <article className="job">
+      <ol className="job-steps">
+        <li className={pickedUp ? 'done' : 'now'}>
+          <span className="js-dot">{pickedUp ? <Icon name="check" size={14} stroke={3} /> : 1}</span>
+          <div className="grow">
+            <small>Pick up from</small>
+            <b>
+              {CATEGORIES[shop.category].emoji} {shop.name}
+            </b>
+            <small>{shop.estate}</small>
+          </div>
+          {!pickedUp && <CallLink phone={shop.phone} label={`Call ${shop.owner}`} variant="round" />}
+        </li>
+        <li className={pickedUp ? 'now' : ''}>
+          <span className="js-dot">2</span>
+          <div className="grow">
+            <small>Deliver to</small>
+            <b>{order.customerName}</b>
+            <small>
+              {order.estate} · {order.landmark}
+            </small>
+          </div>
+          <CallLink phone={order.customerPhone} label={`Call ${order.customerName}`} variant="round" />
+        </li>
+      </ol>
+
+      {order.note && (
+        <div className="addr-mini note">
+          <Icon name="note" size={18} />
+          <span>“{order.note}”</span>
+        </div>
+      )}
+
+      <div className="job-items">
+        {order.lines.map((l) => (
+          <span key={l.itemId} className="job-chip">
+            {l.qty}× {l.emoji} {l.name}
+          </span>
+        ))}
+      </div>
+
+      <div className={`collect ${cash ? 'cash' : ''}`}>
+        <Icon name={cash ? 'cash' : 'wallet'} />
+        <div className="grow">
+          <b>{cash ? `Collect ${ksh(orderTotal(order))} cash` : 'Paid by M-Pesa'}</b>
+          <small>{cash ? 'Count it before handing over' : `Ask to see the SMS for till ${shop.mpesaTill}`}</small>
+        </div>
+      </div>
+
+      <div className="job-actions">
+        {order.pin && (
+          <a className="btn btn-soft" href={`https://www.google.com/maps/dir/?api=1&destination=${order.pin.lat},${order.pin.lng}`} target="_blank" rel="noreferrer">
+            <Icon name="navigation" size={18} /> Directions
+          </a>
+        )}
+        {!pickedUp ? (
+          <button
+            className="btn btn-primary btn-lg grow"
+            onClick={() => {
+              store.setStatus(order.id, 'picked_up')
+              toast('Picked up. Customer notified', 'bike')
+            }}
+          >
+            I've picked it up
+          </button>
+        ) : (
+          <button
+            className="btn btn-primary btn-lg grow"
+            onClick={() => {
+              store.setStatus(order.id, 'delivered')
+              toast(`Delivered! +${ksh(order.deliveryFee + (order.tip || 0))}`, 'check')
+            }}
+          >
+            <Icon name="check" size={20} stroke={2.5} /> Mark as delivered
+          </button>
+        )}
+      </div>
+    </article>
+  )
+}

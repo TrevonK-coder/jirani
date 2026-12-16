@@ -4,17 +4,22 @@
 
 export type Role = 'customer' | 'shop' | 'rider'
 
-export type ShopCategory = 'mboga' | 'hardware' | 'general' | 'butchery'
+export type ShopCategory = 'mboga' | 'hardware' | 'general' | 'butchery' | 'gas'
 
 export interface Shop {
   id: string
   name: string
   owner: string
   category: ShopCategory
+  tagline: string
   estate: string // e.g. "Elgon View", "Kapsoya"
   phone: string
-  mpesaTill?: string // customer pays straight to the shop's till in v1
+  mpesaTill?: string // v1: customer pays straight to the shop's till
   deliveryFee: number // KES, flat per order in v1
+  minOrder: number // KES
+  prepMins: number // typical time to pack an order
+  distanceKm: number // demo: distance from the customer's estate
+  hours: string // "6:30am – 9pm"
   isOpen: boolean
 }
 
@@ -22,9 +27,12 @@ export interface Item {
   id: string
   shopId: string
   name: string
+  section: string // "Greens", "Fruits", "Tools"… groups items inside a shop
   unit: string // "bunch", "kg", "piece", "2kg pack"
   price: number // KES
+  emoji: string // demo picture; real app uses a photo
   inStock: boolean // "iko / imeisha" – no stock counting in v1
+  popular?: boolean
 }
 
 // A rider belongs to one shop: the shop's own trusted boda guy.
@@ -34,11 +42,12 @@ export interface Rider {
   name: string
   phone: string
   plate: string
+  online: boolean
 }
 
 export type OrderStatus =
   | 'placed' // customer sent it
-  | 'accepted' // shop confirmed
+  | 'accepted' // shop confirmed and is packing
   | 'assigned' // shop gave it to one of its riders
   | 'picked_up' // rider left the shop
   | 'delivered'
@@ -50,6 +59,7 @@ export interface OrderLine {
   itemId: string
   name: string
   unit: string
+  emoji: string
   price: number
   qty: number
 }
@@ -60,12 +70,36 @@ export interface Order {
   riderId?: string
   customerName: string
   customerPhone: string
+  estate: string
   landmark: string // "Next to the blue gate, behind AIC church"
+  note?: string // "Please pick ripe avocados"
   pin?: { lat: number; lng: number }
   lines: OrderLine[]
   deliveryFee: number
+  tip: number
   payment: PaymentMethod
   status: OrderStatus
+  times: Partial<Record<OrderStatus, number>> // when each step happened
   createdAt: number
   updatedAt: number
+}
+
+export interface CustomerProfile {
+  name: string
+  phone: string
+  estate: string
+  landmark: string
+}
+
+// Daily pass: a shop pays once per day to be open on Jirani.
+// 'active' = today's pass; 'used' = past day with at least one sale;
+// 'refunded' = past day with no sale, money returned (sale guarantee).
+export interface DayPass {
+  id: string
+  shopId: string
+  date: string // YYYY-MM-DD, local day
+  price: number // KES
+  paidAt: number
+  mpesaRef: string
+  status: 'active' | 'used' | 'refunded'
 }
