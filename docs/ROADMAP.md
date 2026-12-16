@@ -40,9 +40,10 @@
 - [x] Supabase project `jirani` (free plan, Frankfurt) with tables, demo data and order functions ([BACKEND.md](BACKEND.md))
 - [x] Row level security, first version (tested; Felix to review)
 - [x] App reads the shop catalogue (shops, items, prices) live from the database
-- [ ] Phone number + OTP login (Africa's Talking or Supabase phone auth)
-- [ ] Move orders, passes and fees from the phone to the database (place_order / set_order_status are ready)
-- [ ] Live order updates (realtime) so shop and rider see orders instantly (tables already published)
+- [x] Phone number + code sign-in in the app (Supabase phone auth; switch on in the dashboard, see BACKEND.md)
+- [x] Real orders in the database when signed in (cash for now)
+- [ ] Move passes, fees, stock and open/closed from the phone to the database
+- [x] Live order updates (realtime) so shop and rider see orders instantly
 - [ ] M-Pesa STK push + callback as a Supabase Edge Function (needs Daraja keys)
 - [ ] SMS fallback: shop gets an SMS for every new order (not every mama mboga keeps data on)
 - [ ] Shop onboarding: register shop, add items, invite own riders by phone

@@ -5,6 +5,8 @@ import type { IconName } from './ui/Icon'
 import CustomerApp from './screens/customer/CustomerApp'
 import ShopApp from './screens/shop/ShopApp'
 import RiderApp from './screens/rider/RiderApp'
+import { useStore } from './store'
+import { SignInRow } from './ui/SignIn'
 
 const ROLE_KEY = 'jirani-role'
 
@@ -15,6 +17,7 @@ const ROLES: { id: Role; icon: IconName; title: string; text: string }[] = [
 ]
 
 export default function App() {
+  const store = useStore()
   const [role, setRole] = useState<Role | null>(() => {
     try {
       return localStorage.getItem(ROLE_KEY) as Role | null
@@ -65,7 +68,10 @@ export default function App() {
             </button>
           ))}
         </div>
-        <p className="fine">Preview with sample shops in Eldoret</p>
+        <div className="menu welcome-signin">
+          <SignInRow />
+        </div>
+        <p className="fine">{store.user ? 'Signed in: orders are real and saved in the database' : 'Preview with sample shops in Eldoret'}</p>
       </div>
     </main>
   )

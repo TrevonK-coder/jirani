@@ -82,7 +82,8 @@ export interface OrderLine {
 }
 
 export interface Order {
-  id: string
+  id: string // order code people read out, e.g. JR-48213
+  dbId?: string // set for real orders stored in the database (signed-in mode)
   shopId: string
   riderId?: string
   customerName: string

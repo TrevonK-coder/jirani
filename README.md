@@ -53,8 +53,9 @@ npm run build      # production build in dist/
 ```
 src/
   types.ts              data model (Shop, Item, Rider, Order, DayPass)
-  store.tsx             data store: catalogue live from Supabase, orders still on the phone
+  store.tsx             data store: catalogue from Supabase; real orders when signed in, demo otherwise
   lib/supabase.ts       Supabase client and catalogue fetch (publishable key only)
+  lib/live.ts           phone sign-in and real orders (place_order, set_order_status, realtime)
   geo.ts                real Eldoret estates, road routes, distances, street names (OpenStreetMap)
   market.ts             Kenya settings: currency, phone format, pass prices, commission rate
   pricing.ts            daily pass guarantee rules

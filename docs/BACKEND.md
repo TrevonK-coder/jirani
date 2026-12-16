@@ -16,6 +16,8 @@ project ref `kupjwgpyhmosujuugsoj`). It is separate from the other Glad To Build
 | `20261216210000_schema.sql` | Tables: countries, profiles, roles with scope, shops, items, riders, orders, order lines and history, rider positions, payments, payment callbacks, daily passes, ledger, audit log. Money in cents. |
 | `20261216210100_security.sql` | Who can see and change what (row level security), the daily-pass rule, a profile for every new sign-up, and the two order functions. |
 | `20261216210200_seed.sql` | The demo Eldoret shops, 51 items and 11 riders from `src/data/seed.ts`. |
+| `20261216230000_link_accounts.sql` | Signing in with the phone number a shop or rider was registered with makes you that shop's owner or that rider (only after the code is confirmed, never taking over a linked row). Shops can see working pool riders. |
+| `20261216230100_order_note.sql` | The customer's note for the shop is saved with the order. |
 
 ### Access rules (first version, for Felix to review)
 
@@ -51,19 +53,37 @@ logged-out visitor, then rolled back. All passed:
 
 ## What the app uses today
 
-The app reads **shops, items and prices** from the database when online (and keeps the demo data when
-offline). Open/closed, plan and stock stay as set on the phone for now, so the demo still works.
-Orders, passes and fees still live on the phone until sign-in is in.
+- **Shops, items and prices** come from the database when online (demo data when offline).
+- **Not signed in:** the demo, exactly as before. Orders stay on the phone.
+- **Signed in with a phone number** ("Sign in with your phone" on the welcome screen or in Account):
+  orders are real. Checkout calls `place_order`; the shop and rider screens call `set_order_status`;
+  every phone updates live (Supabase Realtime). Real orders are **cash only** until M-Pesa is connected.
+  The tracking screen shows "Real order" instead of the demo "Next step" button.
+- A shop owner signs in with the number their shop was registered with, a rider with theirs, and then
+  picks their shop or rider name in the app as before. The database only lets them act on their own.
+
+Tested 16 Dec 2026 with three signed-in phones (customer, Chebet's shop, rider Juma) on temporary test
+accounts, removed afterwards: the order reached the shop and the rider live, went placed › accepted ›
+assigned › picked up › delivered, cash was marked paid, the 7% fee was booked, a double tap made one order.
+
+## Switching on phone sign-in (Supabase dashboard, one time)
+
+Phone codes need settings only the dashboard can change:
+
+1. Supabase › project **jirani** › Authentication › Sign In / Providers › **Phone** › enable.
+2. Supabase asks for an SMS provider even for test numbers. For now a free **Twilio trial** account works;
+   for launch pick the provider for Kenya (Twilio, Vonage, or Africa's Talking through an SMS hook).
+3. In **Test phone numbers and OTPs**, add fixed codes (no SMS is sent, no cost), for example:
+   `254700000101=123456, 254712000003=123456, 254722000014=123456`
+   (a customer, Chebet's shop, and Juma who rides for Chebet; the shop and rider numbers are the demo ones).
+4. Sign in on three phones with those numbers and the code `123456`.
 
 ## Next steps
 
-1. **Sign-in with phone number (OTP).** Needs an SMS provider in Supabase (Twilio, MessageBird or
-   Vonage; or Africa's Talking through a small hook). About KSh 1 per SMS. Test numbers with fixed codes
-   are free for us while building.
-2. **Orders in the database.** Checkout calls `place_order`; shop and rider screens call
-   `set_order_status` and get live updates (Realtime is already on for orders and rider positions).
-3. **M-Pesa.** An Edge Function sends the STK push and receives the callback (Daraja sandbox first).
-4. **Felix:** review the rules in `20261216210100_security.sql`, then run the spec's 12 critical scenarios.
+1. **M-Pesa.** An Edge Function sends the STK push and receives the callback (Daraja sandbox first).
+2. **Shop and item changes in the database:** open/closed, stock, prices and new riders from the shop app.
+3. **Daily pass and fee payments** in the database (they still live on the phone).
+4. **Felix:** review the rules in the migrations, then run the spec's 12 critical scenarios.
 
 ## Changing the database
 

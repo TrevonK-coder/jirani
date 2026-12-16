@@ -7,7 +7,8 @@ import { estatePoint, fetchDistances, haversineKm } from './geo'
 import type { LatLng } from './geo'
 import { PAYBILL, deferred, entry, owedBy, post, receivable } from './ledger'
 import type { LedgerTx } from './ledger'
-import { fetchCatalogue } from './lib/supabase'
+import * as live from './lib/live'
+import { fetchCatalogue, supabase } from './lib/supabase'
 import type { Catalogue } from './lib/supabase'
 import { MARKET, commissionMinor, toMinor } from './market'
 import type { ShopPlan } from './market'
@@ -43,7 +44,21 @@ export interface NewOrder {
   idempotencyKey: string // made once per checkout screen; a second tap returns the same order
 }
 
+/** Signed in with a phone number: orders are real and live in the database. */
+export interface LiveUser {
+  id: string
+  phone: string // 07… format
+}
+
 interface Store extends State {
+  /** Set when signed in. Then `orders` are the real orders from the database, not the demo ones. */
+  user: LiveUser | null
+  /** Last error from the database (shown as a toast), cleared with clearNotice. */
+  notice: string | null
+  clearNotice: () => void
+  signOut: () => Promise<void>
+  /** Signed-in checkout: the database prices and saves the order. */
+  placeLiveOrder: (o: NewOrder) => Promise<Order>
   /** Where deliveries go: the customer's map pin, or their estate centre. */
   here: LatLng
   // customer
@@ -201,6 +216,70 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     }
   }, [])
 
+  // ---------- Signed-in mode: real orders from the database ----------
+  const [user, setUser] = useState<LiveUser | null>(null)
+  const [liveOrders, setLiveOrders] = useState<Order[]>([])
+  const [riderIds, setRiderIds] = useState<Record<string, string>>({})
+  const [notice, setNotice] = useState<string | null>(null)
+  const clearNotice = useCallback(() => setNotice(null), [])
+  useEffect(() => {
+    const apply = (s: { user: { id: string; phone?: string } } | null) =>
+      setUser((u) => (s ? (u?.id === s.user.id ? u : { id: s.user.id, phone: live.toLocal(s.user.phone) }) : null))
+    supabase.auth.getSession().then(({ data }) => apply(data.session))
+    const { data } = supabase.auth.onAuthStateChange((_e, s) => apply(s))
+    return () => data.subscription.unsubscribe()
+  }, [])
+  const refreshLive = useCallback(async () => {
+    try {
+      const [orders, ids] = await Promise.all([live.fetchOrders(), live.fetchRiderIds()])
+      setLiveOrders(orders)
+      setRiderIds(ids)
+    } catch (e) {
+      setNotice((e as Error).message)
+    }
+  }, [])
+  useEffect(() => {
+    if (!user) {
+      setLiveOrders([])
+      return
+    }
+    void refreshLive()
+    let t: ReturnType<typeof setTimeout> | undefined
+    const stop = live.watchOrders(() => {
+      clearTimeout(t)
+      t = setTimeout(() => void refreshLive(), 300) // one refetch for a burst of changes
+    })
+    return () => {
+      clearTimeout(t)
+      stop()
+    }
+  }, [user, refreshLive])
+  const liveRef = useRef({ liveOrders, riderIds })
+  liveRef.current = { liveOrders, riderIds }
+
+  /** Real order: show the change at once, ask the database, and reload if it says no. */
+  const liveStatus = useCallback(
+    (o: Order, status: OrderStatus, riderSlug?: string) => {
+      const now = Date.now()
+      setLiveOrders((list) =>
+        list.map((x) =>
+          x.id === o.id ? { ...x, status, riderId: riderSlug ?? x.riderId, times: { ...x.times, [status]: now }, updatedAt: now } : x,
+        ),
+      )
+      const riderDb = riderSlug ? liveRef.current.riderIds[riderSlug] : undefined
+      if (riderSlug && !riderDb) {
+        setNotice('That rider is not linked to the database yet')
+        void refreshLive()
+        return
+      }
+      live.setStatus(o.dbId!, status, riderDb).catch((e: Error) => {
+        setNotice(e.message)
+        void refreshLive()
+      })
+    },
+    [refreshLive],
+  )
+
   // Keep several open tabs in sync (handy for demoing customer + shop + rider side by side).
   useEffect(() => {
     const onStorage = (e: StorageEvent) => {
@@ -294,11 +373,48 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         .map((i) => ({ itemId: i.id, name: i.name, unit: i.unit, emoji: i.emoji, price: i.price, qty: basket.qty[i.id] }))
     }
 
+    const liveOrder = (id: string) => (user ? liveRef.current.liveOrders.find((x) => x.id === id) : undefined)
+    // Signed in: the screens see the real orders. Riders that only exist in the database are not
+    // added here; the demo rider list is used for names and pool ranking.
+    const orders = user ? liveOrders : state.orders
+
     return {
       ...state,
+      orders,
       shops,
       here,
       basketLines,
+      user,
+      notice,
+      clearNotice,
+      signOut: async () => {
+        await live.signOut()
+        setUser(null)
+      },
+      placeLiveOrder: async (o) => {
+        const s = stateRef.current
+        const shop = s.shops.find((x) => x.id === s.basket.shopId)
+        const lines = basketLines()
+        if (!shop || lines.length === 0) throw new Error('Your basket is empty')
+        const created = await live.placeOrder({
+          shopSlug: shop.id,
+          lines,
+          payment: o.payment,
+          idempotencyKey: o.idempotencyKey,
+          name: o.customer.name,
+          phone: o.customer.phone,
+          estate: o.customer.estate,
+          landmark: o.customer.landmark,
+          pin: o.pin ?? o.customer.pin ?? estatePoint(o.customer.estate),
+          place: o.customer.place,
+          tip: o.tip,
+          note: o.note,
+        })
+        void live.saveName(user!.id, o.customer.name)
+        setLiveOrders((list) => [created, ...list.filter((x) => x.id !== created.id)])
+        setState((st) => ({ ...st, profile: o.customer, basket: { shopId: null, qty: {} } }))
+        return created
+      },
 
       setQty: (shopId, itemId, qty) =>
         setState((s) => {
@@ -351,18 +467,28 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         return created
       },
 
-      setStatus: (id, status) => patchOrder(id, { status }),
+      setStatus: (id, status) => {
+        const lo = liveOrder(id)
+        if (lo) liveStatus(lo, status)
+        else patchOrder(id, { status })
+      },
       assignRider: (id, riderId) => {
+        const lo = liveOrder(id)
+        if (lo) return liveStatus(lo, 'assigned', riderId)
         const r = stateRef.current.riders.find((x) => x.id === riderId)
         patchOrder(id, { riderId, status: 'assigned', dispatch: r?.shopId === POOL ? 'pool' : 'shop' })
       },
       assignPool: (id) => {
         const s = stateRef.current
-        const o = s.orders.find((x) => x.id === id)
+        const lo = liveOrder(id)
+        const o = lo ?? s.orders.find((x) => x.id === id)
         const shop = s.shops.find((x) => x.id === o?.shopId)
         if (!o || !shop) return null
-        const best = rankPool(shop, s.riders, s.orders)[0]
-        if (best) patchOrder(id, { riderId: best.rider.id, status: 'assigned', dispatch: 'pool' })
+        // Signed in: only pool riders the database lets this shop use (checked and working).
+        const pool = lo ? s.riders.filter((r) => r.shopId !== POOL || liveRef.current.riderIds[r.id]) : s.riders
+        const best = rankPool(shop, pool, lo ? liveRef.current.liveOrders : s.orders)[0]
+        if (best && lo) liveStatus(lo, 'assigned', best.rider.id)
+        else if (best) patchOrder(id, { riderId: best.rider.id, status: 'assigned', dispatch: 'pool' })
         return best ?? null
       },
       confirmPayment: confirm,
@@ -429,7 +555,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         setState((s) => ({ ...s, riders: s.riders.map((r) => (r.id === riderId ? { ...r, online: !r.online } : r)) })),
       resetDemo: () => setState(fresh()),
     }
-  }, [state, shops, here, patchOrder, confirm])
+  }, [state, shops, here, patchOrder, confirm, user, liveOrders, notice, liveStatus])
 
   return <Ctx.Provider value={store}>{children}</Ctx.Provider>
 }

@@ -21,7 +21,10 @@ export default function Checkout({ nav }: { nav: CustomerNav }) {
   const [phone, setPhone] = useState(p.phone)
   const [note, setNote] = useState('')
   const [tip, setTip] = useState(20)
-  const [payment, setPayment] = useState<PaymentMethod>(shop?.mpesaTill ? 'mpesa_till' : 'cash')
+  // Signed in (real orders): cash only until the real M-Pesa prompt is connected.
+  const mpesaOk = !!shop?.mpesaTill && !store.user
+  const [payment, setPayment] = useState<PaymentMethod>(mpesaOk ? 'mpesa_till' : 'cash')
+  const [busy, setBusy] = useState(false)
   const [addrOpen, setAddrOpen] = useState(!p.landmark)
   const [tried, setTried] = useState(false)
   // One key per checkout: if "Place order" is tapped twice, the store returns the first order.
@@ -54,6 +57,22 @@ export default function Checkout({ nav }: { nav: CustomerNav }) {
       return
     }
     const customer = { ...p, name: name.trim(), phone: phone.replace(/\s/g, '') }
+    if (store.user) {
+      sent.current = true
+      setBusy(true)
+      store
+        .placeLiveOrder({ customer, note, tip, payment, idempotencyKey })
+        .then((order) => {
+          toast(`Order ${order.id} sent to ${shop.owner}`, 'check')
+          nav.afterOrder(order.id)
+        })
+        .catch((e: Error) => {
+          sent.current = false // same key: trying again cannot make a second order
+          setBusy(false)
+          toast(e.message, 'bell')
+        })
+      return
+    }
     const order = store.placeOrder({ customer, note, tip, payment, idempotencyKey })
     if (order) {
       sent.current = true
@@ -133,7 +152,8 @@ export default function Checkout({ nav }: { nav: CustomerNav }) {
           <h2>Payment</h2>
         </div>
         <div className="pay-options">
-          {shop.mpesaTill && (
+          {store.user && shop.mpesaTill && <p className="card-sub">Real orders are cash for now. The M-Pesa prompt comes next.</p>}
+          {mpesaOk && (
             <button className={`pay-opt ${payment === 'mpesa_till' ? 'on' : ''}`} onClick={() => setPayment('mpesa_till')} aria-pressed={payment === 'mpesa_till'}>
               <span className="mpesa-logo">M</span>
               <span className="grow">
@@ -178,8 +198,8 @@ export default function Checkout({ nav }: { nav: CustomerNav }) {
       </section>
 
       <div className="bottom-cta">
-        <button className="btn btn-primary btn-block btn-lg" onClick={place}>
-          Place order
+        <button className="btn btn-primary btn-block btn-lg" onClick={place} disabled={busy}>
+          {busy ? 'Sending…' : store.user ? 'Place real order' : 'Place order'}
           <span>{ksh(total)}</span>
         </button>
       </div>

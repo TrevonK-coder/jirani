@@ -3,6 +3,7 @@ import { streetOnly } from '../../geo'
 import { ksh, orderTotal, useStore, validPhone } from '../../store'
 import { Icon } from '../../ui/Icon'
 import { AppBar, Sheet, useToast } from '../../ui/kit'
+import { SignInRow } from '../../ui/SignIn'
 import { AddressSheet } from './AddressSheet'
 import type { CustomerNav } from './CustomerApp'
 
@@ -50,6 +51,7 @@ export default function Account({ nav }: { nav: CustomerNav }) {
       </div>
 
       <div className="menu">
+        <SignInRow />
         <button onClick={() => setAddrOpen(true)}>
           <Icon name="pin" />
           <span className="grow">

@@ -241,7 +241,15 @@ export default function Tracking({ orderId, nav }: { orderId: string; nav: Custo
           )}
         </div>
 
-        {!done && !cancelled && (
+        {!done && !cancelled && order.dbId && (
+          <div className="demo-box live-box">
+            <span>
+              <b>Real order</b>
+              <small>{shop.owner}'s phone gets it live. This screen updates by itself.</small>
+            </span>
+          </div>
+        )}
+        {!done && !cancelled && !order.dbId && (
           <div className="demo-box">
             <span>
               <b>Demo mode</b>
