@@ -3,6 +3,7 @@ import type { ReactNode } from 'react'
 import { fetchRoute, haversineKm, placeLabel, pointAlong } from '../geo'
 import type { LatLng } from '../geo'
 import { dayKey } from '../pricing'
+import { chance, cruisePos } from './cruise'
 import { DEMO_SPEED, seedDrivers, VEHICLES } from './data'
 import type { Driver, VehicleType } from './data'
 
@@ -93,6 +94,8 @@ function load(): State {
     const raw = localStorage.getItem(KEY)
     if (raw) {
       const s = { ...fresh(), ...(JSON.parse(raw) as Partial<State>) }
+      // Drivers added in later versions join older saved demos.
+      s.drivers = [...s.drivers, ...seedDrivers.filter((x) => !s.drivers.some((y) => y.id === x.id))]
       // New day: drivers without today's pass go offline.
       const today = dayKey()
       const paid = new Set(s.passes.filter((p) => p.date === today).map((p) => p.driverId))
@@ -107,11 +110,20 @@ function load(): State {
 /** Rough approach time for a driver, before the real route comes back. */
 const roughMins = (a: LatLng, b: LatLng) => Math.max(2, Math.round(haversineKm(a, b) * 1.35 * 2.6))
 
-/** Nearest online driver of this type who has not declined. */
-export function nearestDriver(drivers: Driver[], type: VehicleType, at: LatLng, skip: string[] = []) {
+/** Drivers on a trip right now. */
+export const busyDrivers = (rides: Ride[]) => new Set(rides.filter((r) => r.driverId && activeRide(r)).map((r) => r.driverId!))
+
+/** Where every driver is right now (free online drivers cruise around; see cruise.ts). */
+export const driverAt = (d: Driver, rides: Ride[], now = Date.now()) => cruisePos(d, now, busyDrivers(rides).has(d.id))
+
+/** Nearest free online driver of this type who has not declined. */
+export function nearestDriver(drivers: Driver[], type: VehicleType, at: LatLng, skip: string[] = [], rides: Ride[] = []) {
+  const busy = busyDrivers(rides)
+  const now = Date.now()
   return drivers
-    .filter((x) => x.type === type && x.online && !skip.includes(x.id))
-    .sort((a, b) => haversineKm(a, at) - haversineKm(b, at))[0]
+    .filter((x) => x.type === type && x.online && !skip.includes(x.id) && !busy.has(x.id))
+    .map((x) => ({ x, d: haversineKm(cruisePos(x, now, false), at) }))
+    .sort((a, b) => a.d - b.d)[0]?.x
 }
 
 const Ctx = createContext<Store | null>(null)
@@ -155,11 +167,24 @@ export function RideProvider({ children }: { children: ReactNode }) {
       const dr = stateRef.current.drivers.find((x) => x.id === driverId)
       const ride = stateRef.current.rides.find((x) => x.id === id)
       if (!dr || !ride) return
-      const start = { lat: dr.lat, lng: dr.lng }
+      const p = cruisePos(dr, Date.now(), false)
+      const start = { lat: +p.lat.toFixed(6), lng: +p.lng.toFixed(6) }
+      setState((s) => ({ ...s, drivers: s.drivers.map((x) => (x.id === driverId ? { ...x, ...start } : x)) }))
       patch(id, (r) => (r.status === 'searching' ? { status: 'accepted', driverId, driverStart: start, offerTo: undefined, approachMins: roughMins(start, r.pickup) } : null))
       // Replace the rough estimate with the real road time.
       fetchRoute(start, ride.pickup).then((rt) => patch(id, (r) => (r.status === 'accepted' && r.driverId === driverId ? { approachMins: rt.mins } : null)))
     },
+    [patch],
+  )
+
+  const decline = useCallback(
+    (id: string, driverId: string) =>
+      patch(id, (r) => {
+        if (r.status !== 'searching' || r.offerTo !== driverId) return null
+        const declined = [...r.declined, driverId]
+        const next = nearestDriver(stateRef.current.drivers, r.type, r.pickup, declined, stateRef.current.rides)
+        return { declined, offerTo: next?.id, times: { ...r.times, searching: Date.now() } }
+      }),
     [patch],
   )
 
@@ -169,8 +194,10 @@ export function RideProvider({ children }: { children: ReactNode }) {
       const now = Date.now()
       for (const r of stateRef.current.rides) {
         if (r.status === 'searching' && r.offerTo && now - (r.times.searching ?? r.createdAt) > 3500) {
-          // Demo drivers accept after a moment. A driver tab can accept sooner.
-          accept(r.id, r.offerTo)
+          // Demo drivers answer after a moment: most accept, about 1 in 5 is busy and declines
+          // (at most twice per request). A driver tab can answer sooner.
+          if (r.declined.length < 2 && chance(r.id + r.offerTo, 20)) decline(r.id, r.offerTo)
+          else accept(r.id, r.offerTo)
         } else if (r.status === 'searching' && !r.offerTo && now - r.createdAt > 20000) {
           patch(r.id, (x) => (x.status === 'searching' ? { status: 'cancelled' } : null))
         } else if (r.status === 'accepted' && r.times.accepted && now - r.times.accepted > ((r.approachMins ?? 5) * 60000) / DEMO_SPEED) {
@@ -181,7 +208,7 @@ export function RideProvider({ children }: { children: ReactNode }) {
       }
     }, 1000)
     return () => clearInterval(t)
-  }, [accept, patch])
+  }, [accept, decline, patch])
 
   const finish = useCallback((id: string) => {
     setState((s) => {
@@ -203,7 +230,7 @@ export function RideProvider({ children }: { children: ReactNode }) {
       ...state,
       request: (n) => {
         const s = stateRef.current
-        const near = nearestDriver(s.drivers, n.type, n.pickup)
+        const near = nearestDriver(s.drivers, n.type, n.pickup, [], s.rides)
         const now = Date.now()
         const ride: Ride = {
           ...n,
@@ -222,13 +249,7 @@ export function RideProvider({ children }: { children: ReactNode }) {
       },
       cancel: (id) => patch(id, (r) => (r.status === 'completed' || r.status === 'cancelled' ? null : { status: 'cancelled' })),
       accept,
-      decline: (id, driverId) =>
-        patch(id, (r) => {
-          if (r.status !== 'searching') return null
-          const declined = [...r.declined, driverId]
-          const next = nearestDriver(stateRef.current.drivers, r.type, r.pickup, declined)
-          return { declined, offerTo: next?.id, times: { ...r.times, searching: Date.now() } }
-        }),
+      decline,
       arrive: (id) => patch(id, (r) => (r.status === 'accepted' ? { status: 'arrived' } : null)),
       start: (id) => patch(id, (r) => (r.status === 'arrived' || r.status === 'accepted' ? { status: 'on_trip' } : null)),
       finish,
@@ -284,7 +305,7 @@ export function RideProvider({ children }: { children: ReactNode }) {
       },
       reset: () => setState(fresh()),
     }),
-    [state, patch, accept, finish],
+    [state, patch, accept, decline, finish],
   )
 
   return <Ctx.Provider value={store}>{children}</Ctx.Provider>

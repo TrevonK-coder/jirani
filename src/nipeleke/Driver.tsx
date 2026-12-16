@@ -7,7 +7,7 @@ import { useRoute } from '../ui/Map'
 import { clock, ksh, roughEta, VEHICLE_ORDER, VEHICLES } from './data'
 import type { Driver as DriverT } from './data'
 import { TripMap } from './Maps'
-import { activeRide, legProgress, useNow, useRides, vehicleAt } from './store'
+import { activeRide, driverAt, legProgress, useNow, useRides, vehicleAt } from './store'
 import type { DriverPass, Ride } from './store'
 
 const ME_KEY = 'nipeleke-driver'
@@ -203,10 +203,11 @@ function Dashboard({ d, onSwitch, onExit }: { d: DriverT; onSwitch: () => void; 
 
 function Idle({ d, paid, onPass }: { d: DriverT; paid: boolean; onPass: () => void }) {
   const store = useRides()
-  const pos = { lat: d.lat, lng: d.lng }
+  const now = useNow(1000)
+  const pos = driverAt(d, store.rides, now)
   return (
     <section className="np-dcard">
-      <TripMap className="np-dmap" pickup={pos} idle car={{ pos: [d.lng, d.lat], emoji: VEHICLES[d.type].emoji }} fitKey={`${d.lat},${d.lng}`} pad={{ top: 20, bottom: 20 }} />
+      <TripMap className="np-dmap" pickup={pos} idle car={{ pos: [pos.lng, pos.lat], emoji: VEHICLES[d.type].emoji }} fitKey={String(Math.floor(now / 15000))} pad={{ top: 20, bottom: 20 }} />
       <div className="np-dcard-body">
         {d.online ? (
           <>
@@ -240,10 +241,12 @@ function Idle({ d, paid, onPass }: { d: DriverT; paid: boolean; onPass: () => vo
 function Offer({ r, d }: { r: Ride; d: DriverT }) {
   const store = useRides()
   const toast = useToast()
-  const toPickKm = haversineKm(d, r.pickup) * 1.35
+  const now = useNow(1000)
+  const at = driverAt(d, store.rides, now)
+  const toPickKm = haversineKm(at, r.pickup) * 1.35
   return (
     <section className="np-dcard np-offer">
-      <TripMap className="np-dmap" pickup={r.pickup} dropoff={r.dropoff} car={{ pos: [d.lng, d.lat], emoji: VEHICLES[d.type].emoji }} fitKey={r.id} focus={[[d.lng, d.lat], [r.pickup.lng, r.pickup.lat], [r.dropoff.lng, r.dropoff.lat]]} pad={{ top: 20, bottom: 20 }} />
+      <TripMap className="np-dmap" pickup={r.pickup} dropoff={r.dropoff} car={{ pos: [at.lng, at.lat], emoji: VEHICLES[d.type].emoji }} fitKey={r.id} focus={[[at.lng, at.lat], [r.pickup.lng, r.pickup.lat], [r.dropoff.lng, r.dropoff.lat]]} pad={{ top: 20, bottom: 20 }} />
       <div className="np-dcard-body">
         <div className="row">
           <span className="new-pill">New trip</span>

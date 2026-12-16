@@ -97,6 +97,22 @@ export const seedDrivers: Driver[] = [
   d('drv-korir', 'Korir', 'car', 'Toyota Probox', 'KDL 905U', 'White', 4.7, 860, 0.548149, 35.300192, 10),
   d('drv-mutua', 'Mutua', 'car', 'Mazda Demio', 'KDM 271V', 'Blue', 4.8, 1120, 0.522598, 35.277031, 11),
   d('drv-kosgei', 'Kosgei', 'van', 'Toyota Noah', 'KDN 640W', 'Grey', 4.8, 530, 0.512856, 35.296951, 12),
+  d('drv-kibet', 'Kibet', 'boda', 'Bajaj Boxer 150', 'KMFF 117Q', 'Red', 4.8, 1390, 0.524127, 35.299662, 13),
+  d('drv-wafula', 'Wafula', 'boda', 'TVS HLX 125', 'KMFG 486R', 'Black', 4.7, 780, 0.480092, 35.258062, 14),
+  d('drv-jepchumba', 'Jepchumba', 'boda', 'Honda Ace 125', 'KMFH 205S', 'Blue', 4.9, 1120, 0.547665, 35.300567, 15),
+  d('drv-ouma', 'Ouma', 'boda', 'Bajaj Boxer 150', 'KMFJ 739T', 'Red', 4.6, 350, 0.5341, 35.244947, 16),
+  d('drv-ruto', 'Ruto', 'boda', 'TVS Star 100', 'KMFK 062U', 'Black', 4.8, 1675, 0.500672, 35.255742, 17),
+  d('drv-nekesa', 'Nekesa', 'tuktuk', 'Bajaj RE', 'KTWD 851V', 'Yellow', 4.9, 640, 0.519596, 35.269889, 18),
+  d('drv-tanui', 'Tanui', 'tuktuk', 'TVS King', 'KTWE 294W', 'Green', 4.7, 1010, 0.530216, 35.229664, 19),
+  d('drv-cherono', 'Cherono', 'car', 'Toyota Vitz', 'KDP 318X', 'Red', 4.9, 870, 0.488052, 35.276025, 20),
+  d('drv-mwangi', 'Mwangi', 'car', 'Nissan Note', 'KDQ 557Y', 'White', 4.8, 1450, 0.51042, 35.262812, 21),
+  d('drv-sang', 'Sang', 'van', 'Nissan Caravan', 'KDR 903Z', 'White', 4.7, 410, 0.478677, 35.304763, 22),
+  // Town centre: where most bodas wait for passengers.
+  d('drv-kipruto', 'Kipruto', 'boda', 'Bajaj Boxer 150', 'KMFL 330A', 'Red', 4.8, 2040, 0.518497, 35.273799, 23),
+  d('drv-otieno', 'Otieno', 'boda', 'TVS HLX 125', 'KMFM 471B', 'Black', 4.7, 1260, 0.516334, 35.280006, 24),
+  d('drv-chepkoech', 'Chepkoech', 'boda', 'Honda Ace 125', 'KMFN 908C', 'Blue', 4.9, 870, 0.521095, 35.276168, 25),
+  d('drv-simiyu', 'Simiyu', 'tuktuk', 'Bajaj RE', 'KTWF 126D', 'Yellow', 4.8, 1530, 0.514921, 35.27091, 26),
+  d('drv-yego', 'Yego', 'car', 'Toyota Fielder', 'KDS 642E', 'Silver', 4.9, 1980, 0.520224, 35.279205, 27),
 ]
 
 /** Demo speed: trips play 8× faster than real time so you can watch one end to end. */

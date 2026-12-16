@@ -15,19 +15,32 @@ const dark = () => window.matchMedia?.('(prefers-color-scheme: dark)').matches
 const INK = () => (dark() ? '#f2f5f2' : '#111814')
 
 function useNearby(map: maplibregl.Map | null, nearby: Nearby[] | undefined) {
-  const key = (nearby ?? []).map((n) => `${n.id}@${n.lat.toFixed(5)},${n.lng.toFixed(5)}`).join('|')
+  // Markers are kept per driver and moved, so cruising cars glide instead of blinking.
+  const markers = useRef(new Map<string, maplibregl.Marker>())
   useEffect(() => {
-    if (!map || !nearby?.length) return
-    const ms = nearby.map((n) => new maplibregl.Marker({ element: el('np-car', `<i>${n.emoji}</i>`, 'Driver nearby') }).setLngLat(ll(n)).addTo(map))
-    return () => ms.forEach((m) => m.remove())
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [map, key])
+    if (!map) return
+    const seen = new Set<string>()
+    for (const n of nearby ?? []) {
+      seen.add(n.id)
+      const m = markers.current.get(n.id)
+      if (m) m.setLngLat(ll(n))
+      else markers.current.set(n.id, new maplibregl.Marker({ element: el('np-car', `<i>${n.emoji}</i>`, 'Driver nearby') }).setLngLat(ll(n)).addTo(map))
+    }
+    for (const [id, m] of markers.current) if (!seen.has(id)) (m.remove(), markers.current.delete(id))
+  }, [map, nearby])
+  useEffect(() => {
+    const all = markers.current
+    return () => {
+      all.forEach((m) => m.remove())
+      all.clear()
+    }
+  }, [map])
 }
 
 // ---------- pickup picker: drag the map under the pin ----------
 
 export function PickMap({ value, onChange, nearby, className, offsetY = 0 }: { value: LatLng; onChange: (p: LatLng) => void; nearby?: Nearby[]; className?: string; offsetY?: number }) {
-  const { ref, map, failed } = useMap({ center: value, zoom: 15.5 })
+  const { ref, map, failed } = useMap({ center: value, zoom: 14.8 })
   const emitted = useRef('')
   const [moving, setMoving] = useState(false)
   useNearby(map, nearby)
@@ -55,7 +68,7 @@ export function PickMap({ value, onChange, nearby, className, offsetY = 0 }: { v
     if (!map) return
     if (`${value.lat},${value.lng}` === emitted.current) return
     emitted.current = `${value.lat},${value.lng}`
-    map.flyTo({ center: ll(value), zoom: Math.max(map.getZoom(), 15.5), duration: 800 })
+    map.flyTo({ center: ll(value), zoom: Math.max(map.getZoom(), 14.8), duration: 800 })
   }, [map, value])
 
   return (

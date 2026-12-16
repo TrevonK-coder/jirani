@@ -8,7 +8,7 @@ import { clock, fareFor, ksh, PLACES, roughEta, VEHICLE_ORDER, VEHICLES } from '
 import type { Driver, VehicleType } from './data'
 import { PickMap, TripMap } from './Maps'
 import type { Nearby } from './Maps'
-import { activeRide, legProgress, minsLeft, nearestDriver, useNow, useRides, vehicleAt } from './store'
+import { activeRide, driverAt, legProgress, minsLeft, nearestDriver, useNow, useRides, vehicleAt } from './store'
 import type { Pay, Ride, Stop } from './store'
 
 const START: LatLng = { lat: 0.517, lng: 35.277 } // near Main Stage, town
@@ -90,13 +90,14 @@ function Home({
   onMenu: () => void
   notice: string
 }) {
-  const { drivers, profile } = useRides()
+  const { drivers, rides, profile } = useRides()
   const toast = useToast()
   const [locating, setLocating] = useState(false)
+  const now = useNow(1000)
 
-  const near = drivers.filter((d) => d.online && haversineKm(d, pickup) < 4)
-  const nearby: Nearby[] = near.map((d) => ({ id: d.id, lat: d.lat, lng: d.lng, emoji: VEHICLES[d.type].emoji }))
-  const counts = VEHICLE_ORDER.map((t) => [t, near.filter((d) => d.type === t).length] as const).filter(([, n]) => n > 0)
+  const near = drivers.map((d) => ({ d, at: driverAt(d, rides, now) })).filter(({ d, at }) => d.online && haversineKm(at, pickup) < 4)
+  const nearby: Nearby[] = near.map(({ d, at }) => ({ id: d.id, lat: at.lat, lng: at.lng, emoji: VEHICLES[d.type].emoji }))
+  const counts = VEHICLE_ORDER.map((t) => [t, near.filter(({ d }) => d.type === t).length] as const).filter(([, n]) => n > 0)
 
   const locate = async () => {
     setLocating(true)
@@ -295,8 +296,8 @@ function Choose({ pickup, dropoff, onBack, onRequested }: { pickup: Stop; dropof
   const km = route?.km ?? haversineKm(pickup, dropoff) * 1.35
   const mins = route?.mins ?? roughEta(km / 1.35)
   const options = VEHICLE_ORDER.map((t) => {
-    const d = nearestDriver(store.drivers, t, pickup)
-    return { t, fare: fareFor(t, km), eta: d ? roughEta(haversineKm(d, pickup)) : null }
+    const d = nearestDriver(store.drivers, t, pickup, [], store.rides)
+    return { t, fare: fareFor(t, km), eta: d ? roughEta(haversineKm(driverAt(d, store.rides), pickup)) : null }
   })
   const chosen = options.find((o) => o.t === type)!
   const phoneOk = /^0[17]\d{8}$/.test(phone.replace(/\s/g, ''))
@@ -407,7 +408,12 @@ function RideView({ ride: r }: { ride: Ride }) {
   const pos =
     r.status === 'accepted' ? vehicleAt(approach?.coords, t) : r.status === 'on_trip' ? vehicleAt(trip?.coords, t) : r.status === 'arrived' ? ([r.pickup.lng, r.pickup.lat] as [number, number]) : null
   const nearby: Nearby[] =
-    r.status === 'searching' ? store.drivers.filter((d) => d.online && d.type === r.type && haversineKm(d, r.pickup) < 5).map((d) => ({ id: d.id, lat: d.lat, lng: d.lng, emoji: v.emoji })) : []
+    r.status === 'searching'
+      ? store.drivers
+          .filter((d) => d.online && d.type === r.type)
+          .map((d) => ({ id: d.id, ...driverAt(d, store.rides, now), emoji: v.emoji }))
+          .filter((n) => haversineKm(n, r.pickup) < 5)
+      : []
 
   const share = async () => {
     const text = `I'm on a Jirani Nipeleke ${v.label.toLowerCase()} to ${r.dropoff.label}. ${driver ? `${driver.name}, ${driver.colour} ${driver.model} ${driver.plate}.` : ''} Trip ${r.id}.`
@@ -458,7 +464,7 @@ function RideView({ ride: r }: { ride: Ride }) {
               <span className="np-radar">{v.emoji}</span>
               <div className="grow">
                 <h2>Finding your {v.label.toLowerCase()}…</h2>
-                <p className="muted">{offered ? `Asking ${offered.name}, ${roughEta(haversineKm(offered, r.pickup))} min away` : `No ${v.label.toLowerCase()} free nearby`}</p>
+                <p className="muted">{offered ? `Asking ${offered.name}, ${roughEta(haversineKm(driverAt(offered, store.rides, now), r.pickup))} min away` : `No ${v.label.toLowerCase()} free nearby`}</p>
               </div>
             </div>
             <div className="np-bar">

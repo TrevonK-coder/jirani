@@ -36,7 +36,9 @@ at the stage before launch (`src/nipeleke/data.ts`).
 
 ## Try it
 - One tab as passenger, another tab as driver: they share the same demo data on this phone.
-- Demo drivers accept on their own after a few seconds, and time runs 8× faster so a trip plays out in a minute or two.
+- 27 demo drivers across town and the estates. Free drivers cruise slowly along real roads, like on a real ride app.
+- Demo drivers answer on their own after a few seconds. About 1 in 5 is busy and declines, so the request moves to the next driver.
+- Time runs 8× faster during a trip so it plays out in a minute or two.
 - Driver tab: "Demo: send me a trip request" creates a passenger near you.
 
 ## What is real and what is demo
@@ -57,6 +59,7 @@ nipeleke.html            second entry page (Vite multi-page build)
 src/nipeleke/
   data.ts                vehicles, fares, passes, real Eldoret places, demo drivers
   store.tsx              demo ride store + simulation (localStorage, synced across tabs)
+  cruise.ts              free drivers drive around on real roads (same in every tab, nothing saved)
   rideMaps.tsx           pickup map (drag under the pin) and trip map (routes, moving vehicle)
   Passenger.tsx          home, search, choose ride, ride in progress, rating, menu
   Driver.tsx             pick driver, dashboard, daily pass, offer, current trip
