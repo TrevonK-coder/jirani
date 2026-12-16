@@ -68,4 +68,4 @@ drawing in `src/ui/maps.tsx`.
 
 Today the boda's position is simulated along the real road route. With the backend
 (v0.4), the rider app sends its GPS every few seconds to the `rider_locations` table
-(`supabase/schema.sql`) and the customer's tracking map follows it in real time.
+(`supabase/migrations/`) and the customer's tracking map follows it in real time.

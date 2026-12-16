@@ -7,13 +7,15 @@ import { estatePoint, fetchDistances, haversineKm } from './geo'
 import type { LatLng } from './geo'
 import { PAYBILL, deferred, entry, owedBy, post, receivable } from './ledger'
 import type { LedgerTx } from './ledger'
+import { fetchCatalogue } from './lib/supabase'
+import type { Catalogue } from './lib/supabase'
 import { MARKET, commissionMinor, toMinor } from './market'
 import type { ShopPlan } from './market'
 import { DAILY_PASS, dayKey, settlePasses } from './pricing'
 import type { CustomerProfile, DayPass, Item, Order, OrderLine, OrderStatus, PaymentMethod, Rider, Shop } from './types'
 
-// Demo store: everything lives in localStorage on this phone.
-// This is the one file to replace with a real backend (e.g. Supabase) later.
+// Demo store: orders, passes and the ledger still live in localStorage on this phone.
+// The shop catalogue (shops, items, prices) is read from Supabase when online; see mergeCatalogue.
 // Screens only talk to the functions exposed here.
 
 export interface Basket {
@@ -146,6 +148,31 @@ function load(): State {
   return fresh()
 }
 
+/**
+ * Fold the live catalogue from Supabase into the demo state. Names, prices, photos and shop
+ * details come from the database; open/closed, plan and stock stay as set on this phone
+ * (the demo shop screens change them locally). Shops or items only in the database are added.
+ */
+function mergeCatalogue(s: State, c: Catalogue): State {
+  const shopById = new Map(s.shops.map((sh) => [sh.id, sh]))
+  const itemById = new Map(s.items.map((it) => [it.id, it]))
+  const shops = c.shops.map((db) => {
+    const mine = shopById.get(db.id)
+    return mine ? { ...mine, ...db, isOpen: mine.isOpen, plan: mine.plan } : { ...db, distanceKm: 0 }
+  })
+  const liveIds = new Set(shops.map((sh) => sh.id))
+  const items = c.items.map((db) => {
+    const mine = itemById.get(db.id)
+    return mine ? { ...mine, ...db, inStock: mine.inStock } : db
+  })
+  const liveItems = new Set(items.map((it) => it.id))
+  return {
+    ...s,
+    shops: [...shops, ...s.shops.filter((sh) => !liveIds.has(sh.id))],
+    items: [...items, ...s.items.filter((it) => !liveItems.has(it.id))],
+  }
+}
+
 const Ctx = createContext<Store | null>(null)
 
 export function StoreProvider({ children }: { children: ReactNode }) {
@@ -160,6 +187,19 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       /* storage full or blocked: keep working in memory */
     }
   }, [state])
+
+  // Live catalogue from the database; the seeded demo data stays if the phone is offline.
+  useEffect(() => {
+    let live = true
+    fetchCatalogue()
+      .then((c) => {
+        if (live && c) setState((s) => mergeCatalogue(s, c))
+      })
+      .catch(() => {})
+    return () => {
+      live = false
+    }
+  }, [])
 
   // Keep several open tabs in sync (handy for demoing customer + shop + rider side by side).
   useEffect(() => {

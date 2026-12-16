@@ -1,7 +1,6 @@
--- Jirani – database draft v2 (Postgres / Supabase).
--- Mirrors src/types.ts, src/market.ts and src/ledger.ts. Not wired up yet: the
--- app still runs on the local demo store (src/store.tsx). Review with the team
--- (and Felix for roles and row level security) before applying.
+-- Jirani – database v2 (Postgres / Supabase). Applied to the Supabase project "jirani" (eu-central-1).
+-- Mirrors src/types.ts, src/market.ts and src/ledger.ts. Access rules and order functions
+-- are in the next migration (20261216210100_security.sql); demo data in 20261216210200_seed.sql.
 --
 -- Rules taken from the marketplace spec (docs/ARCHITECTURE.md):
 --   * money is stored as whole numbers of cents (*_minor bigint) next to a currency code, never as decimals;
@@ -32,7 +31,7 @@ values ('KE', 'Kenya', 'KES', 'Africa/Nairobi', 0.07, true);
 create table profiles (
   id uuid primary key references auth.users on delete cascade,
   full_name text not null,
-  phone text not null unique,
+  phone text unique,               -- from the phone sign-in
   country_code text not null default 'KE' references countries,
   created_at timestamptz not null default now()
 );
@@ -55,9 +54,12 @@ create type shop_plan as enum ('pass', 'commission'); -- daily pass, or pay per 
 
 create table shops (
   id uuid primary key default gen_random_uuid(),
-  owner_id uuid not null references profiles on delete restrict,
+  slug text not null unique,       -- stable readable id, e.g. 'shop-chebet' (matches the demo data)
+  owner_id uuid references profiles on delete restrict, -- set when the owner signs up; Bill can list a shop first
+  owner_name text not null,
   country_code text not null default 'KE' references countries,
   name text not null,
+  tagline text not null default '',
   category shop_category not null,
   plan shop_plan not null default 'pass',
   estate text not null,            -- "Elgon View", "Kapsoya", ...
@@ -66,6 +68,8 @@ create table shops (
   mpesa_till text,                 -- customers pay the shop directly
   delivery_fee_minor bigint not null default 5000 check (delivery_fee_minor >= 0),
   min_order_minor bigint not null default 0,
+  prep_mins integer not null default 10,
+  hours text not null default '',
   is_open boolean not null default false,
   lat double precision not null,   -- shop position on the map (WGS84)
   lng double precision not null,
@@ -74,12 +78,15 @@ create table shops (
 
 create table items (
   id uuid primary key default gen_random_uuid(),
+  slug text unique,
   shop_id uuid not null references shops on delete cascade,
   name text not null,
+  emoji text not null default '🛍️',
+  popular boolean not null default false,
   section text not null default 'Other',
   unit text not null,              -- "bunch", "kg", "piece"
   price_minor bigint not null check (price_minor > 0),
-  image_url text,
+  image_url text,                  -- path under the app's public/ folder or a full https link
   in_stock boolean not null default true,   -- "iko / imeisha"
   created_at timestamptz not null default now()
 );
@@ -88,6 +95,7 @@ create table items (
 create type rider_kind as enum ('shop', 'pool');
 create table riders (
   id uuid primary key default gen_random_uuid(),
+  slug text unique,
   kind rider_kind not null default 'shop',
   shop_id uuid references shops on delete cascade,
   profile_id uuid references profiles on delete set null, -- set once the rider accepts the invite
@@ -96,6 +104,8 @@ create table riders (
   phone text not null,
   plate text,
   rating numeric(2, 1),
+  lat double precision,            -- pool riders: last known position, for ranking
+  lng double precision,
   verified_at timestamptz,          -- pool riders: ID, licence and plate checked
   online boolean not null default false,
   active boolean not null default true,
@@ -144,6 +154,7 @@ create table order_lines (
   item_id uuid references items on delete set null,
   name text not null,
   unit text not null,
+  emoji text not null default '🛍️',
   price_minor bigint not null,
   qty integer not null check (qty > 0)
 );
@@ -234,9 +245,9 @@ create table ledger_entries (
 );
 
 -- Each transaction must balance; checked at commit so its lines can be inserted one by one.
-create function ledger_balanced() returns trigger language plpgsql as $$
+create function ledger_balanced() returns trigger language plpgsql set search_path = '' as $$
 begin
-  if (select coalesce(sum(debit_minor - credit_minor), 0) from ledger_entries where transaction_id = new.transaction_id) <> 0 then
+  if (select coalesce(sum(debit_minor - credit_minor), 0) from public.ledger_entries where transaction_id = new.transaction_id) <> 0 then
     raise exception 'ledger transaction % does not balance', new.transaction_id;
   end if;
   return null;
@@ -270,12 +281,7 @@ create index on ledger_entries (account);
 create index on riders (kind, online) where active;
 
 -- ---------- Row level security ----------
--- Switched on for every table. Policies are still to write (Felix's review):
---   * customers see only their own orders and payments;
---   * shop owners and staff see only their shop, items, riders, orders and fees (user_roles scope = shop);
---   * a rider sees only orders assigned to them; pool riders also see open offers in their country;
---   * only the server (service role) writes payments, payment_events and the ledger;
---   * a daily-pass shop can set is_open = true only with an 'active' pass for today.
+-- Switched on for every table; the policies are in 20261216210100_security.sql.
 alter table countries enable row level security;
 alter table profiles enable row level security;
 alter table user_roles enable row level security;

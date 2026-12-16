@@ -33,14 +33,17 @@
 - [x] M-Pesa orders are paid only when the confirmation arrives; duplicate confirmations ignored
 - [x] One order per checkout even on a double tap
 - [x] Jirani pool riders when a shop's riders are busy, ranked by a weighted score
-- [x] Database draft v2 (`supabase/schema.sql`): countries, roles with scope, payments, ledger
+- [x] Database v2 (`supabase/migrations/`): countries, roles with scope, payments, ledger
 
 ## v0.4: Real backend (pilot-ready)
 - [x] Agree on architecture with the team (see [ARCHITECTURE.md](ARCHITECTURE.md))
-- [ ] Row level security policies (Felix)
+- [x] Supabase project `jirani` (free plan, Frankfurt) with tables, demo data and order functions ([BACKEND.md](BACKEND.md))
+- [x] Row level security, first version (tested; Felix to review)
+- [x] App reads the shop catalogue (shops, items, prices) live from the database
 - [ ] Phone number + OTP login (Africa's Talking or Supabase phone auth)
-- [ ] Move data to a real database (`supabase/schema.sql` is the draft)
-- [ ] Live order updates (realtime) so shop and rider see orders instantly
+- [ ] Move orders, passes and fees from the phone to the database (place_order / set_order_status are ready)
+- [ ] Live order updates (realtime) so shop and rider see orders instantly (tables already published)
+- [ ] M-Pesa STK push + callback as a Supabase Edge Function (needs Daraja keys)
 - [ ] SMS fallback: shop gets an SMS for every new order (not every mama mboga keeps data on)
 - [ ] Shop onboarding: register shop, add items, invite own riders by phone
 - [ ] Rider app shares live GPS; customer map follows the real boda (`rider_locations`)

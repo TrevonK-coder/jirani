@@ -1,7 +1,7 @@
 import type { ShopPlan } from './market'
 
 // Core data model for Jirani.
-// The same shapes are mirrored in supabase/schema.sql so we can swap the
+// The same shapes are mirrored in supabase/migrations/ so we can swap the
 // local demo store for a real backend without touching the screens.
 
 export type Role = 'customer' | 'shop' | 'rider'

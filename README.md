@@ -53,7 +53,8 @@ npm run build      # production build in dist/
 ```
 src/
   types.ts              data model (Shop, Item, Rider, Order, DayPass)
-  store.tsx             demo data store; the ONLY file to replace when we add a backend
+  store.tsx             data store: catalogue live from Supabase, orders still on the phone
+  lib/supabase.ts       Supabase client and catalogue fetch (publishable key only)
   geo.ts                real Eldoret estates, road routes, distances, street names (OpenStreetMap)
   market.ts             Kenya settings: currency, phone format, pass prices, commission rate
   pricing.ts            daily pass guarantee rules
@@ -66,7 +67,7 @@ src/
   screens/shop/         orders board, items, riders, daily pass
   screens/rider/        deliveries, online switch, earnings
   nipeleke/             Jirani Nipeleke rides app (passenger + driver), entry nipeleke.html
-supabase/schema.sql   database draft v2 (not wired up yet)
+supabase/migrations/  database: tables, access rules + order functions, demo data (see docs/BACKEND.md)
 android/              Android app shell (Capacitor); built by .github/workflows/android.yml
 docs/                 roadmap and how we work together
 ```

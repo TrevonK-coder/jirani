@@ -8,7 +8,7 @@ Felix sent a full technical specification for a multi-country African marketplac
 - **We keep Jirani as it is** and adopt the spec's rules that matter now, so the real backend
   can grow into the full spec without a rebuild.
 
-## Adopted now (in the demo and in `supabase/schema.sql`)
+## Adopted now (in the demo and in the database, `supabase/migrations/`)
 
 | Idea from the spec | Where it lives | What it does |
 |---|---|---|
@@ -45,7 +45,7 @@ money, which is what the spec recommends ("must not operate an unlicensed custom
   that collects for many shops and pays them out (split settlement). Decide with the payment company.
 - **Collecting pay-per-sale fees.** For now the shop settles its fees with an M-Pesa prompt from the
   app. With split settlement later, the fee can be taken automatically from each payment.
-- **Row level security policies** (Felix): listed at the bottom of `supabase/schema.sql`.
+- **Row level security policies** (Felix to review): first version is live, see [BACKEND.md](BACKEND.md).
 - **The spec's 12 critical scenarios** (two buyers for the last item, duplicate webhook, payment
   succeeds but the phone loses signal, rider goes offline mid-delivery, and so on) become the test
   list for the real backend.
