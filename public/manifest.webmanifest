@@ -1,0 +1,10 @@
+{
+  "name": "Jirani",
+  "short_name": "Jirani",
+  "description": "Your neighbourhood shops, delivered by their own boda.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#f6f7f5",
+  "theme_color": "#0f7b4a",
+  "icons": [{ "src": "/favicon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }]
+}
