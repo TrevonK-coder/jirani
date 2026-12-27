@@ -47,7 +47,8 @@ export interface NewOrder {
 /** Signed in with a phone number: orders are real and live in the database. */
 export interface LiveUser {
   id: string
-  phone: string // 07… format
+  phone: string // 07… format; empty when signed in with email
+  email?: string
 }
 
 interface Store extends State {
@@ -169,22 +170,26 @@ function load(): State {
  * (the demo shop screens change them locally). Shops or items only in the database are added.
  */
 function mergeCatalogue(s: State, c: Catalogue): State {
+  // The database is the list of record: a shop or item deleted there disappears here too.
+  // What stays local is demo-only state (open/closed, plan, stock) until those move to the database.
   const shopById = new Map(s.shops.map((sh) => [sh.id, sh]))
   const itemById = new Map(s.items.map((it) => [it.id, it]))
   const shops = c.shops.map((db) => {
     const mine = shopById.get(db.id)
     return mine ? { ...mine, ...db, isOpen: mine.isOpen, plan: mine.plan } : { ...db, distanceKm: 0 }
   })
-  const liveIds = new Set(shops.map((sh) => sh.id))
+  const liveShops = new Set(shops.map((sh) => sh.id))
   const items = c.items.map((db) => {
     const mine = itemById.get(db.id)
     return mine ? { ...mine, ...db, inStock: mine.inStock } : db
   })
-  const liveItems = new Set(items.map((it) => it.id))
+  const basketGone = s.basket.shopId !== null && !liveShops.has(s.basket.shopId)
   return {
     ...s,
-    shops: [...shops, ...s.shops.filter((sh) => !liveIds.has(sh.id))],
-    items: [...items, ...s.items.filter((it) => !liveItems.has(it.id))],
+    shops,
+    items,
+    riders: s.riders.filter((r) => r.shopId === POOL || liveShops.has(r.shopId)),
+    basket: basketGone ? { shopId: null, qty: {} } : s.basket,
   }
 }
 
@@ -223,8 +228,8 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const [notice, setNotice] = useState<string | null>(null)
   const clearNotice = useCallback(() => setNotice(null), [])
   useEffect(() => {
-    const apply = (s: { user: { id: string; phone?: string } } | null) =>
-      setUser((u) => (s ? (u?.id === s.user.id ? u : { id: s.user.id, phone: live.toLocal(s.user.phone) }) : null))
+    const apply = (s: { user: { id: string; phone?: string; email?: string } } | null) =>
+      setUser((u) => (s ? (u?.id === s.user.id ? u : { id: s.user.id, phone: live.toLocal(s.user.phone), email: s.user.email || undefined }) : null))
     supabase.auth.getSession().then(({ data }) => apply(data.session))
     const { data } = supabase.auth.onAuthStateChange((_e, s) => apply(s))
     return () => data.subscription.unsubscribe()

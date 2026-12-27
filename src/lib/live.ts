@@ -31,6 +31,31 @@ export async function verifyCode(phone: string, code: string): Promise<Session> 
   return data.session
 }
 
+/**
+ * New account with email and password, then signed in. The "signup" Edge Function makes the
+ * account (no confirmation email: see supabase/functions/signup).
+ */
+export async function signUpEmail(email: string, password: string): Promise<Session> {
+  const res = await supabase.functions.invoke('signup', { body: { email: email.trim().toLowerCase(), password } })
+  if (res.error) {
+    let msg = 'Could not create the account. Check your connection and try again'
+    try {
+      const body = await (res.error as { context?: Response }).context?.json()
+      if (body?.error) msg = body.error
+    } catch {
+      /* keep the general message */
+    }
+    throw new Error(msg)
+  }
+  return signInEmail(email, password)
+}
+
+export async function signInEmail(email: string, password: string): Promise<Session> {
+  const { data, error } = await supabase.auth.signInWithPassword({ email: email.trim().toLowerCase(), password })
+  if (error || !data.session) throw new Error(friendly(error?.message ?? 'Could not sign in'))
+  return data.session
+}
+
 export const signOut = () => supabase.auth.signOut()
 
 export async function saveName(userId: string, name: string) {
@@ -40,6 +65,12 @@ export async function saveName(userId: string, name: string) {
 function friendly(msg: string) {
   if (/provider|unsupported phone|sms/i.test(msg) && /disabled|not enabled|unsupported|provider/i.test(msg))
     return 'Phone sign-in is not switched on yet in Supabase'
+  if (/email address .* is invalid/i.test(msg)) return 'That email address does not look right'
+  if (/invalid login credentials/i.test(msg)) return 'Wrong email or password'
+  if (/not confirmed/i.test(msg)) return 'Confirm your email first: open the link we sent you'
+  if (/already registered/i.test(msg)) return 'That email already has an account. Sign in instead'
+  if (/not authorized/i.test(msg)) return 'We could not send the confirmation email to that address yet'
+  if (/password should/i.test(msg)) return 'Use a password of at least 6 characters'
   if (/expired|invalid/i.test(msg)) return 'That code is wrong or has expired'
   if (/rate|too many|seconds/i.test(msg)) return 'Too many tries. Wait a minute and try again'
   return msg

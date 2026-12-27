@@ -4,68 +4,69 @@ import { useStore, validPhone } from '../store'
 import { Icon } from './Icon'
 import { Sheet, useToast } from './kit'
 
+const validEmail = (e: string) => /^[^@\s]+@[^@\s]+\.[^@\s]{2,}$/.test(e.trim())
+
 /**
- * Sign in with a phone number and the code sent by SMS. Once signed in, orders are real:
- * saved in the database and seen live by the shop and its rider. Shop owners and riders
- * sign in with the number their shop or rider profile was registered with.
+ * Sign in to place real orders (saved in the database and seen live by the shop and its
+ * rider). Two ways: email and password, or a phone number with a code sent by SMS.
+ * Shop owners and riders use the phone number their shop or rider profile was registered with.
  */
 export function SignInSheet({ open, onClose }: { open: boolean; onClose: () => void }) {
   const store = useStore()
   const toast = useToast()
+  const [way, setWay] = useState<'email' | 'phone'>('email')
+  const [mode, setMode] = useState<'in' | 'up'>('in')
+  const [email, setEmail] = useState('')
+  const [password, setPassword] = useState('')
   const [phone, setPhone] = useState(store.profile.phone)
   const [code, setCode] = useState('')
-  const [step, setStep] = useState<'phone' | 'code'>('phone')
+  const [step, setStep] = useState<'start' | 'code'>('start')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
 
   const close = () => {
-    setStep('phone')
+    setStep('start')
     setCode('')
+    setPassword('')
     setError('')
     onClose()
   }
-  const send = async () => {
+  const run = async (job: () => Promise<void>) => {
     setBusy(true)
     setError('')
     try {
+      await job()
+    } catch (e) {
+      setError((e as Error).message)
+    } finally {
+      setBusy(false)
+    }
+  }
+  const done = () => {
+    toast('Signed in. Your orders are now real', 'check')
+    close()
+  }
+  const emailGo = () =>
+    run(async () => {
+      if (mode === 'in') await live.signInEmail(email, password)
+      else await live.signUpEmail(email, password)
+      done()
+    })
+  const send = () =>
+    run(async () => {
       await live.sendCode(phone)
       setStep('code')
-    } catch (e) {
-      setError((e as Error).message)
-    } finally {
-      setBusy(false)
-    }
-  }
-  const verify = async () => {
-    setBusy(true)
-    setError('')
-    try {
+    })
+  const verify = () =>
+    run(async () => {
       await live.verifyCode(phone, code)
-      toast('Signed in. Your orders are now real', 'check')
-      close()
-    } catch (e) {
-      setError((e as Error).message)
-    } finally {
-      setBusy(false)
-    }
-  }
+      done()
+    })
 
+  const title = step === 'code' ? 'Enter the code' : mode === 'up' && way === 'email' ? 'Create your account' : 'Sign in'
   return (
-    <Sheet open={open} onClose={close} title={step === 'phone' ? 'Sign in with your phone' : 'Enter the code'}>
-      {step === 'phone' ? (
-        <div className="form">
-          <p className="sheet-text">We'll send a 6-digit code by SMS. After you sign in, orders go to the real shop and its rider.</p>
-          <label className="field">
-            <span>Phone number</span>
-            <input value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="07XX XXX XXX" inputMode="tel" autoComplete="tel" />
-            {phone.length >= 10 && !validPhone(phone) && <small className="error">Use a number like 0712 345 678</small>}
-          </label>
-          {error && <p className="error">{error}</p>}
-          <button className="btn btn-primary btn-block" disabled={busy || !validPhone(phone)} onClick={send}>
-            <Icon name="message" size={18} /> {busy ? 'Sending…' : 'Send code'}
-          </button>
-        </div>
-      ) : (
+    <Sheet open={open} onClose={close} title={title}>
+      {step === 'code' ? (
         <div className="form">
           <p className="sheet-text">Sent to {phone}. It can take a minute to arrive.</p>
           <label className="field">
@@ -83,8 +84,80 @@ export function SignInSheet({ open, onClose }: { open: boolean; onClose: () => v
           <button className="btn btn-primary btn-block" disabled={busy || code.length < 6} onClick={verify}>
             <Icon name="shield" size={18} /> {busy ? 'Checking…' : 'Sign in'}
           </button>
-          <button className="text-btn" onClick={() => setStep('phone')}>
+          <button className="text-btn" onClick={() => setStep('start')}>
             Use another number
+          </button>
+        </div>
+      ) : way === 'email' ? (
+        <form
+          className="form"
+          onSubmit={(e) => {
+            e.preventDefault()
+            if (!busy && validEmail(email) && password.length >= 6) emailGo()
+          }}
+        >
+          <p className="sheet-text">
+            {mode === 'in' ? 'After you sign in, orders go to the real shop and its rider.' : 'One account for ordering. It takes a few seconds.'}
+          </p>
+          <label className="field">
+            <span>Email</span>
+            <input value={email} onChange={(e) => setEmail(e.target.value)} placeholder="you@example.com" type="email" inputMode="email" autoComplete="email" />
+          </label>
+          <label className="field">
+            <span>Password</span>
+            <input
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+              placeholder="At least 6 characters"
+              type="password"
+              autoComplete={mode === 'in' ? 'current-password' : 'new-password'}
+            />
+          </label>
+          {error && <p className="error">{error}</p>}
+          <button className="btn btn-primary btn-block" type="submit" disabled={busy || !validEmail(email) || password.length < 6}>
+            <Icon name="shield" size={18} /> {busy ? 'One moment…' : mode === 'in' ? 'Sign in' : 'Create account'}
+          </button>
+          <button
+            type="button"
+            className="text-btn"
+            onClick={() => {
+              setMode(mode === 'in' ? 'up' : 'in')
+              setError('')
+            }}
+          >
+            {mode === 'in' ? 'New here? Create an account' : 'Already have an account? Sign in'}
+          </button>
+          <button
+            type="button"
+            className="text-btn"
+            onClick={() => {
+              setWay('phone')
+              setError('')
+            }}
+          >
+            Use a phone number instead
+          </button>
+        </form>
+      ) : (
+        <div className="form">
+          <p className="sheet-text">We'll send a 6-digit code by SMS. Shop owners and riders sign in this way.</p>
+          <label className="field">
+            <span>Phone number</span>
+            <input value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="07XX XXX XXX" inputMode="tel" autoComplete="tel" />
+            {phone.length >= 10 && !validPhone(phone) && <small className="error">Use a number like 0712 345 678</small>}
+          </label>
+          {error && <p className="error">{error}</p>}
+          <button className="btn btn-primary btn-block" disabled={busy || !validPhone(phone)} onClick={send}>
+            <Icon name="message" size={18} /> {busy ? 'Sending…' : 'Send code'}
+          </button>
+          <button
+            className="text-btn"
+            onClick={() => {
+              setWay('email')
+              setError('')
+            }}
+          >
+            Use email instead
           </button>
         </div>
       )}
@@ -107,7 +180,7 @@ export function SignInRow() {
       >
         <Icon name="shield" />
         <span className="grow">
-          Signed in · {store.user.phone}
+          Signed in · {store.user.phone || store.user.email}
           <small>Real orders from the database · tap to sign out</small>
         </span>
         <Icon name="logout" size={18} />
@@ -118,8 +191,8 @@ export function SignInRow() {
       <button onClick={() => setOpen(true)}>
         <Icon name="phone" />
         <span className="grow">
-          Sign in with your phone
-          <small>For real orders (testing). Without it you see the demo</small>
+          Sign in or create an account
+          <small>For real orders. Without it you see the demo</small>
         </span>
         <Icon name="chevronRight" size={18} />
       </button>

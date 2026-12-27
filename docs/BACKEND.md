@@ -66,6 +66,29 @@ Tested 16 Dec 2026 with three signed-in phones (customer, Chebet's shop, rider J
 accounts, removed afterwards: the order reached the shop and the rider live, went placed › accepted ›
 assigned › picked up › delivered, cash was marked paid, the 7% fee was booked, a double tap made one order.
 
+## Accounts: sign up and sign in
+
+Two ways to sign in, both on the "Sign in or create an account" row:
+
+- **Email and password (works today).** "Create an account" calls the `signup` Edge Function
+  (`supabase/functions/signup`), which makes the account already confirmed, then the app signs
+  in. No confirmation email is sent: Supabase's built-in mailer allows only a couple of emails
+  an hour and rejected our test sign-ups, so email confirmation waits until we add our own mail
+  sender. To limit abuse the function allows 5 new accounts an hour per network address and
+  300 a day (`public.signup_allowed`, callable only by the server).
+- **Phone and SMS code (off until switched on, see below).** Shop owners and riders need this
+  one, because their shop or rider profile is linked by phone number.
+
+The service-role key is used only inside the Edge Function, on Supabase's servers. It is never
+in the app or this repo.
+
+## The database is the list of shops
+
+When the app is online it shows exactly the shops and items in the database. A shop deleted
+there disappears from the app (its items and riders go with it). Tested on 27 Dec 2026 by
+deleting `shop-kiprop` (Kiprop Hardware): the app went from 6 shops to 5. To bring it back,
+re-run its rows from `supabase/migrations/20261216210200_seed.sql`.
+
 ## Switching on phone sign-in (Supabase dashboard, one time)
 
 Phone codes need settings only the dashboard can change:
