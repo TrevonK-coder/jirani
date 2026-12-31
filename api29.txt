@@ -1,0 +1,23 @@
+versionName=74.0.3729.185
+12-31 05:30:13.305  3571  3571 E chromium: [ERROR:filesystem_posix.cc(62)] mkdir /data/user/0/tech.gladtobuild.jirani/cache/WebView/Crashpad: No such file or directory (2)
+12-31 05:30:13.313  1964  1993 I ActivityManager: Start proc 3617:com.android.webview:sandboxed_process0:org.chromium.content.app.SandboxedProcessService0/u0ai9000 for  {tech.gladtobuild.jirani/org.chromium.content.app.SandboxedProcessServi
+12-31 05:30:13.547  3617  3648 I chromium: [INFO:library_loader_hooks.cc(50)] Chromium logging enabled: level = 0, default verbosity = 0
+12-31 05:30:14.064  3571  3658 E chromium: [ERROR:raster_decoder.cc(2126)] [.RenderWorker-0xe8474b00]GL ERROR :GL_INVALID_VALUE : glRasterCHROMIUM: Invalid font buffer.
+12-31 05:30:14.363  3571  3571 W Capacitor/Console: File: https://localhost/ - Line 1248 - Msg: A parser-blocking, cross site (i.e. different eTLD+1) script, https://jirani.gladtobuild.tech/assets/main-DKPntm9X.js, is invoked via document.w
+12-31 05:30:14.366  3571  3571 W Capacitor/Console: File: https://localhost/ - Line 1248 - Msg: A parser-blocking, cross site (i.e. different eTLD+1) script, https://jirani.gladtobuild.tech/assets/Directions-CJyq6tbc.js, is invoked via docu
+12-31 05:30:14.383  3571  3571 W Capacitor/Console: File: https://localhost/ - Line 1248 - Msg: A parser-blocking, cross site (i.e. different eTLD+1) script, https://jirani.gladtobuild.tech/assets/visuals-Cr2oSKSr.js, is invoked via documen
+12-31 05:30:14.419  3571  3571 W Capacitor/Console: File: https://localhost/ - Line 1248 - Msg: A parser-blocking, cross site (i.e. different eTLD+1) script, https://jirani.gladtobuild.tech/assets/main-DKPntm9X.js, is invoked via document.w
+12-31 05:30:14.419  3571  3571 W Capacitor/Console: File: https://localhost/ - Line 1248 - Msg: A parser-blocking, cross site (i.e. different eTLD+1) script, https://jirani.gladtobuild.tech/assets/Directions-CJyq6tbc.js, is invoked via docu
+12-31 05:30:14.419  3571  3571 W Capacitor/Console: File: https://localhost/ - Line 1248 - Msg: A parser-blocking, cross site (i.e. different eTLD+1) script, https://jirani.gladtobuild.tech/assets/visuals-Cr2oSKSr.js, is invoked via documen
+12-31 05:30:15.288  3571  3658 E chromium: [ERROR:raster_decoder.cc(2126)] [.RenderWorker-0xe8474b00]GL ERROR :GL_INVALID_VALUE : glRasterCHROMIUM: Invalid font buffer.
+12-31 05:30:15.305  3571  3658 E chromium: [ERROR:raster_decoder.cc(2126)] [.RenderWorker-0xe8474b00]GL ERROR :GL_INVALID_VALUE : glRasterCHROMIUM: Invalid font buffer.
+engine: Chrome/74.0.3729.185
+welcome: 🍅🥬🧅🥑 | J | Jirani | Your neighbourhood shops, at your gate. | Order from the mama mboga, duka and hardware you already know. Their own rider brings it. | Order to my 
+sign-up: Your shop | Sell to your whole estate | Create an account, set up your shop, and accept orders on your phone. | Create an account | I already have one: sign in | Create y
+demo home: DEMO Made-up shops. Nothing here is real. | Leave demo | Deliver to | Elgon View | Good morning | Search sukuma, gas, cement… | ✨ | All | 🥬 | Mama mboga | 🥩 | Butchery 
+PAGE ERROR: Error @https://localhost/:0
+add buttons: 18
+PAGE ERROR: Error @https://localhost/:0
+PAGE ERROR: Error @https://localhost/:0
+checkout: DEMO Made-up shops. Nothing here is real. | Leave demo | Checkout | Mama Wanjiku's Mboga | Delivery address | OpenFreeMap © OpenMapTiles Data from OpenStreetMap | Elgon V
+map drawn: true map failed note: false
