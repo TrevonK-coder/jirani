@@ -1,0 +1,52 @@
+name: Full test pictures (temporary)
+on: { push: { branches: [full-test-look] } }
+permissions: { contents: write }
+jobs:
+  chrome:
+    if: contains(github.event.head_commit.message, '[chrome]')
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    strategy: { fail-fast: false, matrix: { TAG: [chrome74, chromenew] } }
+    env: { TAG: '${{ matrix.TAG }}', MODE: chrome }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 24 }
+      - run: npm ci --ignore-scripts && npm run build
+      - run: |
+          if [ $TAG = chrome74 ]; then mkdir -p /tmp/old && (cd /tmp/old && curl -sfLO https://storage.googleapis.com/chromium-browser-snapshots/Linux_x64/637110/chrome-linux.zip && unzip -q chrome-linux.zip); C=/tmp/old/chrome-linux/chrome; else C=google-chrome; fi
+          (npx vite preview --host 127.0.0.1 --port 4173 >/dev/null 2>&1 &)
+          ($C --headless --no-sandbox --use-gl=angle --use-angle=swiftshader --enable-unsafe-swiftshader --user-data-dir=/tmp/prof --remote-debugging-port=9222 --window-size=360,640 about:blank >/tmp/c.log 2>&1 &)
+          sleep 4; node e2e/old.mjs; tail -3 /tmp/c.log
+      - if: always()
+        run: |
+          mkdir -p e2e/shots /tmp/s && cp -r e2e/shots/. /tmp/s/ && cd /tmp/s && git init -q && git add -A && git -c user.name=shots -c user.email=shots@localhost commit -qm shots --allow-empty
+          git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" HEAD:refs/heads/full-test-shots-$TAG
+  android:
+    if: contains(github.event.head_commit.message, '[android]')
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env: { TAG: api29, MODE: app }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 24 }
+      - run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 29
+          target: default
+          arch: x86_64
+          profile: Nexus S
+          ram-size: 3072M
+          cores: 4
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot
+          script: sleep 15; node e2e/old.mjs
+      - if: always()
+        run: |
+          mkdir -p e2e/shots /tmp/s && cp -r e2e/shots/. /tmp/s/ && cd /tmp/s && git init -q && git add -A && git -c user.name=shots -c user.email=shots@localhost commit -qm shots --allow-empty
+          git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" "HEAD:refs/heads/full-test-shots-api29"
