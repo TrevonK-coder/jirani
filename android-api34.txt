@@ -1,0 +1,8 @@
+web engine: Chrome/113.0.5672.136
+code file: https://jirani.gladtobuild.tech/assets/main-YT4W1kOa.js
+welcome screen shows: true
+shop side: Your shop | Sell to your whole estate |  | Create an account, set up your shop, and accept orders on your phone. |  | Create an ac
+back 1 (keyboard): tech.gladtobuild.jirani/tech.gladtobuild.jirani.MainActivity sheet open: true
+back 2: app in front: com.android.launcher3/com.android.launcher3.uioverrides.QuickstepLauncher
+opened again: page was closed: page.evaluate: Target page, context or browser has been clos
+STOPPED: locator.click: Target page, context or browser has been closed
