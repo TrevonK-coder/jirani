@@ -141,6 +141,11 @@ try {
   await q('alter table orders enable trigger orders_no_demo')
   const session = await (await fetch('http://127.0.0.1:5599/auth/v1/token?grant_type=password', { method: 'POST', body: JSON.stringify({ email: 'old-account@example.com' }) })).json()
   const oldShop = { id: 'shop-wanjiku', name: "Mama Wanjiku's Mboga", owner: 'Wanjiku', category: 'mboga', tagline: '', estate: 'Elgon View', lat: 0.48, lng: 35.27, phone: '0712000001', deliveryFee: 50, minOrder: 100, prepMins: 8, distanceKm: 1, hours: '7am', isOpen: true, plan: 'pass' }
+  const first = new Phone('first visitor', { 'sb-127-auth-token': session, 'jirani-role': 'customer' })
+  await first.see('No shops here yet')
+  await first.tap('Open a shop')
+  await first.see('Open your shop')
+  check('"Open a shop" on the empty shop list goes straight to the shop form', first.text().includes('Create my shop'))
   const m = new Phone('merchant', {
     'sb-127-auth-token': session,
     'jirani-role': 'shop',

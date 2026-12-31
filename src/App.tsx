@@ -61,7 +61,7 @@ function Main({ roleKey }: { roleKey: string }) {
     window.scrollTo(0, 0)
   }
 
-  if (role === 'customer') return <CustomerApp onExit={() => choose(null)} />
+  if (role === 'customer') return <CustomerApp onExit={() => choose(null)} onOpenShop={() => choose('shop')} />
   if (role === 'shop') return <ShopApp onExit={() => choose(null)} />
   if (role === 'rider') return <RiderApp onExit={() => choose(null)} />
 

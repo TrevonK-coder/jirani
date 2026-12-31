@@ -29,6 +29,8 @@ export interface CustomerNav {
   back: () => void
   setTab: (t: Tab) => void
   exit: () => void
+  /** Straight to the shop side, for someone who wants to sell. */
+  openMyShop: () => void
 }
 
 const TABS: { id: Tab; label: string; icon: IconName }[] = [
@@ -38,7 +40,7 @@ const TABS: { id: Tab; label: string; icon: IconName }[] = [
   { id: 'account', label: 'Account', icon: 'user' },
 ]
 
-export default function CustomerApp({ onExit }: { onExit: () => void }) {
+export default function CustomerApp({ onExit, onOpenShop }: { onExit: () => void; onOpenShop: () => void }) {
   const store = useStore()
   const { screen, push, back, reset } = useStackNav<Screen>({ name: 'tab' })
   const [tab, setTabState] = useState<Tab>('home')
@@ -60,6 +62,7 @@ export default function CustomerApp({ onExit }: { onExit: () => void }) {
     back,
     setTab,
     exit: onExit,
+    openMyShop: onOpenShop,
   }
 
   const active = store.myOrders.filter(isActive)

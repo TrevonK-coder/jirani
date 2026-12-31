@@ -94,7 +94,7 @@ export default function Home({ nav }: { nav: CustomerNav }) {
           title="No shops here yet"
           text="Jirani is just starting. Do you run a shop? Be the first in your estate."
           action={
-            <button className="btn btn-primary" onClick={nav.exit}>
+            <button className="btn btn-primary" onClick={nav.openMyShop}>
               Open a shop
             </button>
           }
