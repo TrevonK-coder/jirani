@@ -1,11 +1,21 @@
 # Jirani on Android (test app)
 
-The same web app, wrapped as a real Android app with [Capacitor](https://capacitorjs.com).
-It installs from a file, has its own icon, opens full screen and works like any other app.
+A real Android app made with [Capacitor](https://capacitorjs.com) that opens the **live site**.
+Every fix pushed to `main` reaches it by itself the next time it opens, or when someone comes back
+to it after a minute away (`src/lib/update.ts`; it never reloads while a form is on screen).
+
+Only `app-shell/index.html` is packed inside. It fetches the live page and opens it at the app's own
+address (`https://localhost`), so people stay signed in, and shows "No connection" with Try again
+when the phone is offline. The live site must keep the `Access-Control-Allow-Origin` headers on `/`
+and `/assets/` in `vercel.json`, or the app cannot open.
+
+A new file is needed only for changes to the phone app itself: its icon or name, new permissions,
+push notifications, or `app-shell/`. Build it, run **Android follows the live site** on GitHub, then
+copy it to `downloads/Jirani-test.apk`.
 
 ## Getting the test app
 
-1. Every push to `main` that changes the app builds a new **Jirani-test.apk** on GitHub
+1. Every push to `main` that changes the Android shell builds a new **Jirani-test.apk** on GitHub
    (workflow: `.github/workflows/android.yml`, about 5–10 minutes).
 2. The file is on the **android-test** pre-release of the repo:
    GitHub → TrevonK-coder/jirani → Releases → *Jirani Android test build* → `Jirani-test.apk`.
@@ -21,7 +31,7 @@ unknown developer; that is normal for a test file.
 ## What works today
 
 The same as the website: real shops and cash orders, plus the demo behind the Demo button.
-The screens are packed inside the app, so testers need the **new file** after a change like this one.
+Files older than build 9 (Dec 30, 2026) have the screens packed inside and do not update themselves.
 
 ## Automatic test on a virtual Android phone
 
