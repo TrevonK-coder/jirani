@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react'
 import { streetOnly } from '../../geo'
-import { etaLabel, isActive, ksh, statusLabel, useStore } from '../../store'
+import { etaLabel, isActive, ksh, orderStatus, useStore } from '../../store'
 import type { Shop, ShopCategory } from '../../types'
 import { Icon } from '../../ui/Icon'
 import { ShopsMap } from '../../ui/Map'
@@ -77,7 +77,7 @@ export default function Home({ nav }: { nav: CustomerNav }) {
         <button className="live-order" onClick={() => nav.openOrder(live.id)}>
           <span className="live-pulse" />
           <span className="grow">
-            <b>{statusLabel[live.status]}</b>
+            <b>{orderStatus(live)}</b>
             <small>
               {store.shops.find((s) => s.id === live.shopId)?.name} · {live.id}
             </small>

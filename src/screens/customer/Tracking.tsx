@@ -1,14 +1,16 @@
 import { useEffect, useState } from 'react'
 import { freeShopRiders } from '../../dispatch'
 import { streetOnly } from '../../geo'
-import { clock, ksh, orderTotal, statusLabel, subtotal, useStore } from '../../store'
+import { clock, demoCode, ksh, orderStatus, orderTotal, subtotal, useStore } from '../../store'
 import type { OrderStatus } from '../../types'
 import { Icon } from '../../ui/Icon'
 import { AppBar, CallLink, Empty, Sheet, useToast } from '../../ui/kit'
 import { ItemImage, photoOf } from '../../ui/ItemImage'
 import { RouteMap, useRoute } from '../../ui/Map'
 import { Waiting } from '../../ui/SignIn'
+import { needsCheck, needsPayment } from '../../till'
 import type { CustomerNav } from './CustomerApp'
+import { PayTill } from './PayTill'
 
 const STEPS: { status: OrderStatus; label: string }[] = [
   { status: 'placed', label: 'Order sent' },
@@ -47,6 +49,8 @@ export default function Tracking({ orderId, nav }: { orderId: string; nav: Custo
   const at = STEPS.findIndex((s) => s.status === order.status)
   const done = order.status === 'delivered'
   const cancelled = order.status === 'cancelled'
+  const toPay = needsPayment(order) // paying comes first on this page: no map or arrival time yet
+  const beforeStart = toPay || needsCheck(order)
 
   // Arrival: packing + ride along the real road route. Once the rider leaves, count from pick-up.
   const ride = route?.mins ?? shop.rideMins ?? 10
@@ -63,7 +67,8 @@ export default function Tracking({ orderId, nav }: { orderId: string; nav: Custo
   const advance = () => {
     const next: Partial<Record<OrderStatus, () => void>> = {
       placed: () => {
-        if (order.paymentStatus === 'pending') toast('Waiting for the M-Pesa confirmation…', 'clock')
+        if (toPay) void store.sendCode(order.id, demoCode())
+        else if (needsCheck(order)) void store.tillPayment(order.id, true)
         else void store.setStatus(order.id, 'accepted')
       },
       accepted: () => {
@@ -83,16 +88,16 @@ export default function Tracking({ orderId, nav }: { orderId: string; nav: Custo
     <div className="tracking">
       <div className="track-top">
         <AppBar transparent onBack={nav.back} right={<span className="order-code">{order.id}</span>} />
-        {!cancelled && <RouteMap from={shop} to={order.pin} shop={shop} riderProgress={riderProgress} className="track-map" pad={[80, 70]} />}
+        {!cancelled && !toPay && <RouteMap from={shop} to={order.pin} shop={shop} riderProgress={riderProgress} className="track-map" pad={[80, 70]} />}
       </div>
 
-      <div className={`track-panel ${cancelled ? 'flat' : ''}`}>
+      <div className={`track-panel ${cancelled || toPay ? 'flat' : ''}`}>
         <div className="track-head">
           <div>
-            <h1>{statusLabel[order.status]}</h1>
-            <p>{SUB[order.status](shop.owner)}</p>
+            <h1>{orderStatus(order)}</h1>
+            <p>{toPay ? `${shop.owner} starts as soon as the money is there` : beforeStart ? `${shop.owner} starts packing once the money is there` : SUB[order.status](shop.owner)}</p>
           </div>
-          {!done && !cancelled && (
+          {!done && !cancelled && !beforeStart && (
             <div className="eta-box">
               <small>Arriving</small>
               <b>{clock(etaFrom)}</b>
@@ -106,7 +111,9 @@ export default function Tracking({ orderId, nav }: { orderId: string; nav: Custo
           )}
         </div>
 
-        {route && !cancelled && !done && (
+        <PayTill order={order} shop={shop} />
+
+        {route && !cancelled && !done && !toPay && (
           <p className="route-meta">
             <Icon name="bike" size={15} /> {route.km.toFixed(1)} km by road · about {route.mins} min ride{route.real ? '' : ' (estimate)'}
           </p>
@@ -153,31 +160,6 @@ export default function Tracking({ orderId, nav }: { orderId: string; nav: Custo
           </div>
         )}
 
-        {order.payment === 'mpesa_till' && order.paymentStatus === 'pending' && !cancelled && (
-          <div className="pay-card">
-            <span className="mpesa-logo">M</span>
-            <div className="grow">
-              <b>Check your phone</b>
-              <small>
-                Enter your M-Pesa PIN to pay {ksh(orderTotal(order))} to {shop.name}
-                {shop.mpesaTill ? <> (till {shop.mpesaTill})</> : null}
-              </small>
-            </div>
-            <span className="spinner" style={{ borderColor: 'var(--line)', borderTopColor: 'var(--mpesa)' }} />
-          </div>
-        )}
-        {order.payment === 'mpesa_till' && (order.paymentStatus === 'paid' || order.paymentStatus === 'refunded') && (
-          <div className="pay-card paid">
-            <span className="mpesa-logo">M</span>
-            <div className="grow">
-              <b>
-                {order.paymentStatus === 'refunded' ? `${ksh(orderTotal(order))} refunded` : `Paid ${ksh(orderTotal(order))}`}
-              </b>
-              <small>M-Pesa confirmation {order.mpesaRef}</small>
-            </div>
-            <Icon name="check" size={20} stroke={2.5} />
-          </div>
-        )}
         {order.payment === 'cash' && !done && !cancelled && (
           <div className="pay-card cash">
             <span className="cash-logo">
@@ -284,7 +266,8 @@ export default function Tracking({ orderId, nav }: { orderId: string; nav: Custo
       <Sheet open={cancelOpen} onClose={() => setCancelOpen(false)} title="Cancel this order?">
         <p className="sheet-text">
           {shop.owner} hasn't started packing yet, so you can still cancel for free.
-          {order.paymentStatus === 'paid' ? ` Your ${ksh(orderTotal(order))} goes back to your M-Pesa.` : ''}
+          {needsCheck(order) ? ` You sent a code for ${ksh(orderTotal(order))}. ${shop.owner} has to send that money back to you. Jirani does not hold it.` : ''}
+          {toPay ? ` If M-Pesa already took ${ksh(orderTotal(order))}, send the code first, so ${shop.owner} knows to send it back.` : ''}
         </p>
         <div className="sheet-actions">
           <button className="btn btn-soft" onClick={() => setCancelOpen(false)}>

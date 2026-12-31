@@ -44,6 +44,7 @@
 - [x] Real orders in the database when signed in (cash for now)
 - [ ] Move passes, fees, stock and open/closed from the phone to the database
 - [x] Live order updates (realtime) so shop and rider see orders instantly
+- [x] Customers pay the shop's own till and send the code; the shop confirms (no connection to M-Pesa)
 - [ ] M-Pesa STK push + callback as a Supabase Edge Function (needs Daraja keys)
 - [ ] SMS fallback: shop gets an SMS for every new order (not every mama mboga keeps data on)
 - [ ] Shop onboarding: register shop, add items, invite own riders by phone

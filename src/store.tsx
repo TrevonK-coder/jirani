@@ -92,8 +92,16 @@ export interface Store extends State {
   deliverMyself: (orderId: string) => Promise<boolean>
   /** No shop rider free: give the order to the best-ranked Jirani pool rider. */
   assignPool: (orderId: string) => Ranked | null
-  /** M-Pesa confirmation for an order. Safe to call more than once with the same receipt. */
-  confirmPayment: (orderId: string, receipt: string) => void
+  /** Customer: the code from their M-Pesa message. */
+  sendCode: (orderId: string, code: string) => Promise<boolean>
+  /** Shop: the money is on the till (this also accepts the order), or it is not. */
+  tillPayment: (orderId: string, arrived: boolean) => Promise<boolean>
+  /** Shop, after a cancel: it sent the money back, or the money never came. */
+  tillRefund: (orderId: string, sent: boolean) => Promise<boolean>
+  /** Only the owner may change the till, not the shop's staff. */
+  ownsShop: (shopId: string) => boolean
+  /** An empty till puts the shop back on cash. Orders already placed keep the till they had. */
+  setTill: (shopId: string, till: string) => Promise<void>
   toggleItem: (itemId: string) => void
   setPrice: (itemId: string, price: number) => Promise<boolean>
   updateItem: (itemId: string, d: ItemEdit) => Promise<void>
@@ -118,12 +126,12 @@ export interface Store extends State {
   resetDemo: () => void
 }
 
-const KEY = 'jirani-demo-v5' // v5: the demo is on its own, never mixed with the database
+const KEY = 'jirani-demo-v6' // v6: customers pay the shop's till; the made-up tills can't be paid by anyone
 export const emptyProfile: CustomerProfile = { name: '', phone: '', estate: 'Elgon View', landmark: '' }
 const ref = () => 'S' + Math.random().toString(36).slice(2, 10).toUpperCase()
 const DAY = 86400000
-/** Demo M-Pesa receipt, the same for the same order in every open tab. */
-const receiptFor = (orderId: string) => 'SK' + [...orderId].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7).toString(36).toUpperCase().padStart(8, '0').slice(-8)
+/** A made-up M-Pesa code for the demo. */
+export const demoCode = () => 'DEMO' + Math.floor(100000 + Math.random() * 900000)
 
 /** Ledger entries for a pass: paid, then earned (shop sold) or refunded (no sale). */
 function passEntries(p: DayPass): LedgerTx[] {
@@ -254,9 +262,11 @@ export function DemoStoreProvider({ children }: { children: ReactNode }) {
         next.times = { ...o.times, [patch.status]: now }
         // Cash is paid when the rider hands over the order.
         if (patch.status === 'delivered' && o.paymentStatus === 'cash_due') next.paymentStatus = 'paid'
-        // Cancelled after an M-Pesa payment: the shop sends the money back.
-        if (patch.status === 'cancelled' && o.paymentStatus === 'paid') next.paymentStatus = 'refunded'
-        if (patch.status === 'cancelled' && o.paymentStatus === 'pending') next.paymentStatus = 'failed'
+        // Cancelled after paying the till (or saying so): the shop has to send the money back.
+        if (patch.status === 'cancelled' && o.payment === 'mpesa_till') {
+          if (o.paymentStatus === 'paid' || (o.paymentStatus === 'pending' && o.mpesaCode)) next.refund = 'due'
+          else next.paymentStatus = 'failed'
+        }
       }
       // Pay-per-sale shops owe a fee once the order is delivered (once per order: the id is the order code).
       const fee = commissionMinor(subtotal(o.lines))
@@ -267,28 +277,6 @@ export function DemoStoreProvider({ children }: { children: ReactNode }) {
       return { ...s, ledger, orders: s.orders.map((x) => (x.id === orderId ? next : x)) }
     })
   }, [])
-
-  const confirm = useCallback((orderId: string, receipt: string) => {
-    setState((s) => {
-      const o = s.orders.find((x) => x.id === orderId)
-      if (!o || o.paymentStatus !== 'pending' || o.status === 'cancelled') return s // already confirmed, or nothing to confirm
-      return { ...s, orders: s.orders.map((x) => (x.id === orderId ? { ...x, paymentStatus: 'paid', mpesaRef: receipt, updatedAt: Date.now() } : x)) }
-    })
-  }, [])
-
-  // Demo M-Pesa: the confirmation (callback) arrives a few seconds after the
-  // customer enters their PIN. Every open tab may "receive" it; confirmPayment
-  // ignores repeats, the way the real server must ignore a callback sent twice.
-  const hasPending = state.orders.some((o) => o.paymentStatus === 'pending' && o.status !== 'cancelled')
-  useEffect(() => {
-    if (!hasPending) return
-    const t = setInterval(() => {
-      const due = stateRef.current.orders.filter((o) => o.paymentStatus === 'pending' && o.status !== 'cancelled' && Date.now() - o.createdAt > 4000)
-      for (const o of due) confirm(o.id, receiptFor(o.id))
-    }, 1000)
-    return () => clearInterval(t)
-  }, [hasPending]) // eslint-disable-line react-hooks/exhaustive-deps
-
 
   const mapItems = (fn: (it: Item) => Item) => setState((s) => ({ ...s, items: s.items.map(fn) }))
 
@@ -382,6 +370,7 @@ export function DemoStoreProvider({ children }: { children: ReactNode }) {
           tip: o.tip,
           payment: o.payment,
           paymentStatus: o.payment === 'cash' ? 'cash_due' : 'pending',
+          till: o.payment === 'cash' ? undefined : shop.mpesaTill,
           idempotencyKey: o.idempotencyKey,
           plan: shop.plan,
           status: 'placed',
@@ -420,7 +409,21 @@ export function DemoStoreProvider({ children }: { children: ReactNode }) {
         if (best) patchOrder(id, { riderId: best.rider.id, status: 'assigned', dispatch: 'pool' })
         return best ?? null
       },
-      confirmPayment: confirm,
+      sendCode: async (id, code) => {
+        const o = stateRef.current.orders.find((x) => x.id === id)
+        patchOrder(id, { mpesaCode: code, paymentStatus: 'pending', ...(o?.status === 'cancelled' ? { refund: 'due' as const } : {}) })
+        return true
+      },
+      tillPayment: async (id, arrived) => {
+        patchOrder(id, arrived ? { paymentStatus: 'paid', status: 'accepted' } : { paymentStatus: 'failed' })
+        return true
+      },
+      tillRefund: async (id, sent) => {
+        patchOrder(id, sent ? { refund: 'sent', paymentStatus: 'refunded' } : { refund: undefined, paymentStatus: 'failed' })
+        return true
+      },
+      ownsShop: () => true,
+      setTill: async (shopId, till) => setState((s) => ({ ...s, shops: s.shops.map((sh) => (sh.id === shopId ? { ...sh, mpesaTill: till || undefined } : sh)) })),
       toggleItem: (itemId) => mapItems((it) => (it.id === itemId ? { ...it, inStock: !it.inStock } : it)),
       setPrice: async (itemId, price) => {
         mapItems((it) => (it.id === itemId ? { ...it, price } : it))
@@ -497,7 +500,7 @@ export function DemoStoreProvider({ children }: { children: ReactNode }) {
       },
       resetDemo: () => setState(fresh()),
     }
-  }, [state, shops, here, patchOrder, confirm])
+  }, [state, shops, here, patchOrder])
 
   return <Ctx.Provider value={store}>{children}</Ctx.Provider>
 }
@@ -540,6 +543,16 @@ export const statusLabel: Record<OrderStatus, string> = {
   cancelled: 'Cancelled',
 }
 
+/** Where the order is, in the customer's words. Before the shop starts, paying the till comes first. */
+export const orderStatus = (o: Order) =>
+  o.status === 'placed' && o.payment === 'mpesa_till'
+    ? o.paymentStatus === 'failed'
+      ? 'Payment not found yet'
+      : o.mpesaCode
+        ? 'Shop is checking your payment'
+        : 'Pay the shop to start'
+    : statusLabel[o.status]
+
 export const isActive = (o: Order) => o.status !== 'delivered' && o.status !== 'cancelled'
 
 export const clock = (t?: number) =>
@@ -556,12 +569,11 @@ export const timeAgo = (t: number) => {
 
 export const validPhone = (p: string) => MARKET.phone.test(p.replace(/\s/g, ''))
 
-export const paymentLabel: Record<Order['paymentStatus'], string> = {
-  pending: 'Waiting for M-Pesa',
-  paid: 'Paid',
-  failed: 'Not paid',
-  cash_due: 'Cash on delivery',
-  refunded: 'Refunded',
+/** The money, in the shop's words. */
+export const paymentLabel = (o: Order) => {
+  if (o.refund === 'due') return o.paymentStatus === 'paid' ? 'Send money back' : 'Check the money'
+  if (o.paymentStatus === 'pending') return o.mpesaCode ? 'Check the money' : 'Not paid yet'
+  return { paid: 'Paid', failed: o.mpesaCode ? 'No money came' : 'Not paid', cash_due: 'Cash on delivery', refunded: 'Sent back' }[o.paymentStatus]
 }
 
 export { freeShopRiders, rankPool }

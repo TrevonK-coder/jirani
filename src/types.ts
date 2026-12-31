@@ -18,7 +18,8 @@ export interface Shop {
   lat: number // where the shop is, on a real road (OpenStreetMap)
   lng: number
   phone: string
-  mpesaTill?: string // v1: customer pays straight to the shop's till
+  mpesaTill?: string // Buy Goods till; customers pay the shop there. Without one the shop takes cash
+  ownerId?: string // real shops: the account that owns it (only the owner may change the till)
   deliveryFee: number // KES, flat per order in v1
   minOrder: number // KES
   prepMins: number // typical time to pack an order
@@ -69,8 +70,8 @@ export type OrderStatus =
 
 export type PaymentMethod = 'mpesa_till' | 'cash'
 
-// Customer payment. M-Pesa is only 'paid' when the M-Pesa confirmation
-// (callback) arrives, never because the customer says so or returns to the app.
+// Customer payment. A till order is 'pending' until the shop says the money arrived ('paid') or did
+// not ('failed'): the code the customer types is only a claim. 'refunded' = the shop says it sent it back.
 // Cash is 'cash_due' until the rider marks the order delivered.
 export type PaymentStatus = 'pending' | 'paid' | 'failed' | 'cash_due' | 'refunded'
 
@@ -101,7 +102,9 @@ export interface Order {
   tip: number
   payment: PaymentMethod
   paymentStatus: PaymentStatus
-  mpesaRef?: string // M-Pesa receipt from the confirmation
+  till?: string // the shop's till when the order was placed; a later change of till does not touch it
+  mpesaCode?: string // typed by the customer; the shop checks it against its own M-Pesa
+  refund?: 'due' | 'sent' // cancelled after paying: the shop has to send the money back itself
   idempotencyKey?: string // one per checkout: tapping "Place order" twice makes one order
   dispatch?: 'shop' | 'pool' // who delivers: the shop's own rider or a Jirani pool rider
   plan?: ShopPlan // the shop's plan when the order was placed (decides if a fee is due)

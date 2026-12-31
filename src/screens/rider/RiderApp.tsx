@@ -10,6 +10,7 @@ import { streetOnly } from '../../geo'
 import { DirectionsButton } from '../../ui/Directions'
 import { SignInGate, Waiting } from '../../ui/SignIn'
 import { useBackCloses } from '../../ui/nav'
+import { riderPay } from '../../till'
 
 
 export default function RiderApp({ onExit }: { onExit: () => void }) {
@@ -176,6 +177,7 @@ export default function RiderApp({ onExit }: { onExit: () => void }) {
                   <div className="m-total">
                     <b>+{ksh(o.deliveryFee + (o.tip || 0))}</b>
                     {o.tip > 0 && <small>incl. {ksh(o.tip)} tip</small>}
+                    {o.payment === 'mpesa_till' && <small>from the shop</small>}
                   </div>
                 </div>
               ))}
@@ -303,8 +305,12 @@ function Job({ order }: { order: Order }) {
       <div className={`collect ${cash ? 'cash' : ''}`}>
         <Icon name={cash ? 'cash' : 'wallet'} />
         <div className="grow">
-          <b>{cash ? `Collect ${ksh(orderTotal(order))} cash` : 'Paid by M-Pesa'}</b>
-          <small>{cash ? 'Count it before handing over' : order.mpesaRef ? `Confirmed by M-Pesa · ${order.mpesaRef}. Nothing to collect` : 'Waiting for the M-Pesa confirmation'}</small>
+          <b>{cash ? `Collect ${ksh(orderTotal(order))} cash` : 'Already paid. Collect nothing'}</b>
+          <small>
+            {cash
+              ? 'Count it before handing over'
+              : `${shop.owner} pays you ${ksh(riderPay(order))}: delivery ${ksh(order.deliveryFee)}${order.tip ? ` + tip ${ksh(order.tip)}` : ''}`}
+          </small>
         </div>
       </div>
 
@@ -325,7 +331,7 @@ function Job({ order }: { order: Order }) {
           <button
             className="btn btn-primary btn-lg grow"
             onClick={async () => {
-              if (await store.setStatus(order.id, 'delivered')) toast(`Delivered! +${ksh(order.deliveryFee + (order.tip || 0))}`, 'check')
+              if (await store.setStatus(order.id, 'delivered')) toast(cash ? `Delivered! +${ksh(riderPay(order))}` : `Delivered! ${shop.owner} pays you ${ksh(riderPay(order))}`, 'check')
             }}
           >
             <Icon name="check" size={20} stroke={2.5} /> Mark as delivered

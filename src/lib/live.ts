@@ -96,7 +96,7 @@ function friendly(msg: string) {
 
 // ---------- Orders ----------
 
-const ORDER_COLUMNS = `id, shop_id, rider_id, customer_id, code, idempotency_key, status, payment, payment_status, note,
+const ORDER_COLUMNS = `id, shop_id, rider_id, customer_id, code, idempotency_key, status, payment, payment_status, note, till, mpesa_code, refund,
   customer_name, customer_phone, estate, landmark, place, lat, lng,
   delivery_fee_minor, tip_minor, shop_plan, dispatch, created_at, updated_at,
   shops!inner(demo),
@@ -114,6 +114,9 @@ interface OrderRow {
   payment: 'mpesa' | 'cash'
   payment_status: Order['paymentStatus']
   note: string | null
+  till: string | null
+  mpesa_code: string | null
+  refund: Order['refund'] | null
   customer_name: string
   customer_phone: string
   estate: string
@@ -161,6 +164,9 @@ const toOrder = (r: OrderRow): Order => {
     tip: r.tip_minor / 100,
     payment: r.payment === 'mpesa' ? 'mpesa_till' : 'cash',
     paymentStatus: r.payment_status,
+    till: r.till ?? undefined,
+    mpesaCode: r.mpesa_code ?? undefined,
+    refund: r.refund ?? undefined,
     idempotencyKey: r.idempotency_key,
     dispatch: r.dispatch ?? undefined,
     plan: r.shop_plan,
@@ -229,6 +235,15 @@ export async function setStatus(dbId: string, status: OrderStatus, riderDbId?: s
   const { error } = await supabase.rpc('set_order_status', { p_order: dbId, p_status: status, p_rider: riderDbId ?? null })
   if (error) throw new Error(plain(error.message))
 }
+
+/** The customer's M-Pesa code for an order. */
+export const sendCodeFor = (dbId: string, code: string) => call<null>('send_mpesa_code', { p_order: dbId, p_code: code })
+/** The shop looked at its M-Pesa: the money arrived (this also accepts the order), or it did not. */
+export const tillPayment = (dbId: string, arrived: boolean) => call<null>('till_payment', { p_order: dbId, p_arrived: arrived })
+/** After a cancel: the shop sent the money back, or it never came. */
+export const tillRefund = (dbId: string, sent: boolean) => call<null>('till_refund', { p_order: dbId, p_sent: sent })
+/** Owner only. An empty till puts the shop back on cash. */
+export const setTill = (shopId: string, till: string) => call<null>('set_shop_till', { p_shop: shopId, p_till: till })
 
 /** Calls back whenever an order this person can see changes. Returns an unsubscribe function. */
 export function watchOrders(onChange: () => void) {

@@ -10,7 +10,9 @@ import { ItemImage, photoOf } from '../../ui/ItemImage'
 import { SignInGate, Waiting } from '../../ui/SignIn'
 import { useBackCloses } from '../../ui/nav'
 import { PassCard, PassSheet } from './DayPass'
+import { needsPayment, riderPay } from '../../till'
 import { OpenShopForm, SetupCard, ShopDetailsSheet } from './ShopSetup'
+import { CheckPayment, MoneyBack, TillCard, TillSheet } from './Till'
 
 type Tab = 'orders' | 'items' | 'riders'
 
@@ -30,6 +32,7 @@ export default function ShopApp({ onExit }: { onExit: () => void }) {
   })
   const [tab, setTab] = useState<Tab>('orders')
   const [passOpen, setPassOpen] = useState(false)
+  const [tillOpen, setTillOpen] = useState(false)
   const toast = useToast()
   useBackCloses(creating, () => setCreating(false))
   // Real side: only this person's own shops. With just one, go straight in.
@@ -138,6 +141,7 @@ export default function ShopApp({ onExit }: { onExit: () => void }) {
                 onOpen={() => void flip()}
               />
             )}
+            <TillCard shop={shop} onOpen={() => setTillOpen(true)} />
             {(hasItems || shop.plan === 'pass') && <PassCard shop={shop} onOpen={() => setPassOpen(true)} />}
             <OrdersTab shop={shop} />
           </>
@@ -151,7 +155,16 @@ export default function ShopApp({ onExit }: { onExit: () => void }) {
         {tab === 'riders' && <RidersTab shop={shop} />}
       </div>
 
-      <ShopDetailsSheet shop={shop} open={detailsOpen} onClose={() => setDetailsOpen(false)} />
+      <ShopDetailsSheet
+        shop={shop}
+        open={detailsOpen}
+        onClose={() => setDetailsOpen(false)}
+        onTill={() => {
+          setDetailsOpen(false)
+          setTillOpen(true)
+        }}
+      />
+      <TillSheet shop={shop} open={tillOpen} onClose={() => setTillOpen(false)} />
       <PassSheet shop={shop} open={passOpen} onClose={() => setPassOpen(false)} />
 
       <nav className="tabbar" aria-label="Shop">
@@ -215,7 +228,9 @@ function OrdersTab({ shop }: { shop: Shop }) {
   const store = useStore()
   const [view, setView] = useState<'new' | 'active' | 'done'>('new')
   const orders = store.orders.filter((o) => o.shopId === shop.id)
-  const fresh = orders.filter((o) => o.status === 'placed')
+  // Orders the shop can act on first; the ones still to be paid after them.
+  const fresh = orders.filter((o) => o.status === 'placed').sort((a, b) => Number(needsPayment(a)) - Number(needsPayment(b)))
+  const back = orders.filter((o) => o.refund === 'due')
   const working = orders.filter((o) => isActive(o) && o.status !== 'placed')
   const done = orders.filter((o) => !isActive(o))
 
@@ -244,6 +259,8 @@ function OrdersTab({ shop }: { shop: Shop }) {
           <b>{avg === null ? '–' : `${avg} min`}</b>
         </div>
       </div>
+
+      <MoneyBack orders={back} />
 
       <div className="pad">
         <Segmented
@@ -293,7 +310,7 @@ function MerchantOrder({ order, onAccepted }: { order: Order; onAccepted: () => 
   const [packed, setPacked] = useState<Record<string, boolean>>({})
   const allPacked = order.lines.every((l) => packed[l.itemId])
   const isNew = order.status === 'placed'
-  const waitingPay = order.paymentStatus === 'pending'
+  const till = order.payment === 'mpesa_till'
   const shop = store.shops.find((s) => s.id === order.shopId)!
   const noFreeRider = freeShopRiders(shop, store.riders, store.orders).length === 0
   const [cancelOpen, setCancelOpen] = useState(false)
@@ -319,7 +336,7 @@ function MerchantOrder({ order, onAccepted }: { order: Order; onAccepted: () => 
         <div className="m-total">
           <b>{ksh(orderTotal(order))}</b>
           <small>{order.payment === 'cash' ? 'Cash' : 'M-Pesa'}</small>
-          <span className={`pay-pill ${order.paymentStatus}`}>{paymentLabel[order.paymentStatus]}</span>
+          <span className={`pay-pill ${order.paymentStatus}`}>{paymentLabel(order)}</span>
         </div>
       </div>
 
@@ -365,7 +382,8 @@ function MerchantOrder({ order, onAccepted }: { order: Order; onAccepted: () => 
         ))}
       </ul>
 
-      {isNew && (
+      {isNew && till && <CheckPayment order={order} onAccepted={onAccepted} onDecline={() => setDeclineOpen(true)} />}
+      {isNew && !till && (
         <div className="m-actions">
           <CallLink phone={order.customerPhone} label="Call" />
           <button
@@ -376,14 +394,13 @@ function MerchantOrder({ order, onAccepted }: { order: Order; onAccepted: () => 
           </button>
           <button
             className="btn btn-primary grow"
-            disabled={waitingPay}
             onClick={async () => {
               if (!(await store.setStatus(order.id, 'accepted'))) return
               toast('Accepted. Start packing!', 'box')
               onAccepted()
             }}
           >
-            {waitingPay ? 'Waiting for M-Pesa…' : 'Accept order'}
+            Accept order
           </button>
         </div>
       )}
@@ -442,6 +459,21 @@ function MerchantOrder({ order, onAccepted }: { order: Order; onAccepted: () => 
         </div>
       )}
 
+      {till && rider && (order.status === 'assigned' || order.status === 'picked_up') && (
+        <div className="collect">
+          <Icon name="wallet" />
+          <div className="grow">
+            <b>
+              You pay {rider.name} {ksh(riderPay(order))}
+            </b>
+            <small>
+              Delivery {ksh(order.deliveryFee)}
+              {order.tip ? ` + tip ${ksh(order.tip)}` : ''}. It came to your till, and {rider.name} collects nothing.
+            </small>
+          </div>
+        </div>
+      )}
+
       {riderHasApp && NEXT_LABEL[order.status] && (
         <div className="m-status">
           <span className="live-dot" />
@@ -483,7 +515,10 @@ function MerchantOrder({ order, onAccepted }: { order: Order; onAccepted: () => 
         </div>
       )}
       <Sheet open={cancelOpen} onClose={() => setCancelOpen(false)} title="Cancel this order?">
-        <p className="sheet-text">{order.customerName} will see it was cancelled. Call them first if you can.</p>
+        <p className="sheet-text">
+          {order.customerName} will see it was cancelled. Call them first if you can.
+          {till ? ` They paid ${ksh(orderTotal(order))} to your till, so you have to send it back from your own M-Pesa. Jirani can't.` : ''}
+        </p>
         <div className="sheet-actions">
           <button className="btn btn-soft" onClick={() => setCancelOpen(false)}>
             Keep order
@@ -502,7 +537,7 @@ function MerchantOrder({ order, onAccepted }: { order: Order; onAccepted: () => 
       <Sheet open={declineOpen} onClose={() => setDeclineOpen(false)} title="Decline this order?">
         <p className="sheet-text">
           {order.customerName} will see it was cancelled, and you can't take it back.
-          {order.paymentStatus === 'paid' ? ` ${ksh(orderTotal(order))} goes back to them.` : ''}
+          {till && order.mpesaCode ? ` If ${ksh(orderTotal(order))} arrived, you have to send it back from your own M-Pesa. Jirani can't.` : ''}
         </p>
         <div className="sheet-actions">
           <button className="btn btn-soft" onClick={() => setDeclineOpen(false)}>
@@ -538,6 +573,8 @@ function DoneRow({ order }: { order: Order }) {
       <div className="m-total">
         <b>{ksh(subtotal(order.lines))}</b>
         <small className={`status-text status-${order.status}`}>{statusLabel[order.status]}</small>
+        {order.payment === 'mpesa_till' && order.status === 'delivered' && order.riderId && <small>rider: {ksh(riderPay(order))}</small>}
+        {order.payment === 'mpesa_till' && order.status === 'cancelled' && <small>{paymentLabel(order)}</small>}
       </div>
     </div>
   )
@@ -775,6 +812,9 @@ function RidersTab({ shop }: { shop: Shop }) {
 
   const today = (t: number) => new Date(t).toDateString() === new Date().toDateString()
   const tripsToday = (id: string) => store.orders.filter((o) => o.riderId === id && o.status === 'delivered' && today(o.updatedAt)).length
+  // Till orders only: the delivery fee and tip came to the shop's till. (Cash is settled at the door.)
+  const owedToday = (id: string) =>
+    store.orders.filter((o) => o.riderId === id && o.payment === 'mpesa_till' && o.status === 'delivered' && today(o.updatedAt)).reduce((s, o) => s + riderPay(o), 0)
   const onJob = (id: string) => store.orders.some((o) => o.riderId === id && (o.status === 'assigned' || o.status === 'picked_up'))
   const okNew = name.trim().length > 1 && validPhone(phone)
   const removing = riders.find((r) => r.id === removeId)
@@ -807,6 +847,7 @@ function RidersTab({ shop }: { shop: Shop }) {
               ) : (
                 <small>{tripsToday(r.id)} deliveries today</small>
               )}
+              {owedToday(r.id) > 0 && <small className="owed">You pay {r.name} {ksh(owedToday(r.id))} for today</small>}
             </div>
             <CallLink phone={r.phone} label={`Call ${r.name}`} variant="round" />
             <button className="round-btn" onClick={() => setRemoveId(r.id)} aria-label={`Remove ${r.name}`}>

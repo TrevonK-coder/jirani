@@ -227,6 +227,14 @@ export function RealStoreProvider({ children }: { children: ReactNode }) {
       moves.current = job
       return job
     }
+    /** Something about the money: shown only once the database said yes. Waits its turn behind other steps. */
+    const act = (id: string, job: (dbId: string) => Promise<unknown>): Promise<boolean> => {
+      const dbId = now.current.mine?.orders.find((x) => x.id === id)?.dbId
+      if (!dbId) return Promise.resolve(false)
+      const done = moves.current.then(() => run(() => job(dbId)))
+      moves.current = done
+      return done
+    }
     const basketLines = (): OrderLine[] => {
       const { basket } = now.current.saved
       return now.current.items
@@ -306,7 +314,7 @@ export function RealStoreProvider({ children }: { children: ReactNode }) {
             .placeOrder({
             shopId,
             lines,
-            payment: 'cash', // until the real M-Pesa prompt is connected
+            payment: o.payment,
             idempotencyKey,
             name: o.customer.name.slice(0, 80),
             phone: o.customer.phone,
@@ -319,7 +327,10 @@ export function RealStoreProvider({ children }: { children: ReactNode }) {
             })
             .catch((e: Error) => {
               // A clear "no" from the database: this key is finished. No answer: keep it.
-              if (!live.noAnswer(e.message)) setSaved((s) => ({ ...s, unsure: undefined }))
+              if (!live.noAnswer(e.message)) {
+                setSaved((s) => ({ ...s, unsure: undefined }))
+                void loadCatalogue() // the shop may have changed: closed, sold out, or a till added
+              }
               throw e
             })
           void live.saveName(user.id, o.customer.name)
@@ -333,7 +344,14 @@ export function RealStoreProvider({ children }: { children: ReactNode }) {
       assignRider: (id, riderId) => move(id, 'assigned', riderId),
       deliverMyself: (id) => move(id, 'assigned'),
       assignPool: () => null, // no Jirani pool riders yet
-      confirmPayment: notHere,
+      sendCode: (id, code) => act(id, (dbId) => live.sendCodeFor(dbId, code)),
+      tillPayment: (id, arrived) => act(id, (dbId) => live.tillPayment(dbId, arrived)),
+      tillRefund: (id, sent) => act(id, (dbId) => live.tillRefund(dbId, sent)),
+      ownsShop: (shopId) => !!user && now.current.shops.find((x) => x.id === shopId)?.ownerId === user.id,
+      setTill: async (shopId, till) => {
+        await live.setTill(shopId, till)
+        await refresh()
+      },
 
       openShop: async (n) => {
         const id = await live.openShop(n)
@@ -390,7 +408,7 @@ export function RealStoreProvider({ children }: { children: ReactNode }) {
       },
       resetDemo: () => {},
     }
-  }, [saved, catalogue, offline, user, sessionKnown, mine, notice, clearNotice, list, shops, items, here, refresh, loadAccount])
+  }, [saved, catalogue, offline, user, sessionKnown, mine, notice, clearNotice, list, shops, items, here, refresh, loadAccount, loadCatalogue])
 
   return <Ctx.Provider value={store}>{children}</Ctx.Provider>
 }

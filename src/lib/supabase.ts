@@ -66,7 +66,7 @@ interface ItemRow {
 }
 
 export interface Catalogue {
-  shops: (Omit<Shop, 'distanceKm' | 'rideMins'> & { ownerId?: string })[]
+  shops: Omit<Shop, 'distanceKm' | 'rideMins'>[]
   items: Item[]
 }
 

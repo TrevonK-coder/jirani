@@ -159,10 +159,22 @@ export function SetupCard({ shop, onItems, onOpen }: { shop: Shop; onItems: () =
 }
 
 /** Name, phone, hours and money details. */
-export function ShopDetailsSheet({ shop, open, onClose }: { shop: Shop; open: boolean; onClose: () => void }) {
+export function ShopDetailsSheet({ shop, open, onClose, onTill }: { shop: Shop; open: boolean; onClose: () => void; onTill: () => void }) {
   return (
     <Sheet open={open} onClose={onClose} title="Shop details">
-      {open && <DetailsForm shop={shop} onDone={onClose} />}
+      {open && (
+        <>
+          <button className="pay-opt till-row" onClick={onTill}>
+            <span className="mpesa-logo">M</span>
+            <span className="grow">
+              <b>{shop.mpesaTill ? `M-Pesa till ${shop.mpesaTill}` : 'No M-Pesa till yet'}</b>
+              <small>{shop.mpesaTill ? 'Customers pay you here' : 'You take cash. Add your till number'}</small>
+            </span>
+            <Icon name="chevronRight" size={18} />
+          </button>
+          <DetailsForm shop={shop} onDone={onClose} />
+        </>
+      )}
     </Sheet>
   )
 }

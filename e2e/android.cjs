@@ -11,7 +11,7 @@ const { execSync } = require('child_process')
 const path = require('path')
 
 const PKG = 'tech.gladtobuild.jirani'
-const KEY = 'jirani-demo-v5' // this test runs in the demo, which stays on the phone
+const KEY = 'jirani-demo-v6' // this test runs in the demo, which stays on the phone
 const OUT = path.join(__dirname, 'shots')
 fs.mkdirSync(OUT, { recursive: true })
 
@@ -145,11 +145,12 @@ const check = (name, ok, info = '') => {
 
   await p.locator('.bottom-cta button').click({ noWaitAfter: true })
   await p.waitForTimeout(1500)
-  await shot('mpesa-pending')
-  await p.waitForTimeout(6000)
+  await shot('pay-the-till')
+  await p.getByRole('button', { name: 'Demo: use a made-up code' }).click({ noWaitAfter: true })
+  await p.waitForTimeout(1500)
   let s = await p.evaluate((k) => JSON.parse(localStorage.getItem(k)), KEY)
-  check('Order placed and paid by (demo) M-Pesa', s.orders.length === 1 && s.orders[0].paymentStatus === 'paid', s.orders[0]?.mpesaRef)
-  await shot('mpesa-paid')
+  check('Order placed, code sent to the shop', s.orders.length === 1 && s.orders[0].paymentStatus === 'pending' && !!s.orders[0].mpesaCode, s.orders[0]?.mpesaCode)
+  await shot('code-sent')
 
   // Shop
   await p.evaluate(() => {
@@ -159,7 +160,7 @@ const check = (name, ok, info = '') => {
   await relaunch()
   await p.waitForSelector('.m-order', { timeout: 30000 })
   await shot('shop-new-order')
-  await p.getByRole('button', { name: 'Accept order' }).click({ noWaitAfter: true })
+  await p.getByRole('button', { name: /is there. Accept/ }).click({ noWaitAfter: true })
   await p.getByText('Active').first().click({ noWaitAfter: true })
   await p.waitForTimeout(800)
   await shot('shop-pool-offer')

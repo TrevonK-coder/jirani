@@ -1,7 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { streetOnly } from '../../geo'
 import { etaLabel, ksh, orderTotal, subtotal, useStore, validPhone } from '../../store'
-import type { PaymentMethod } from '../../types'
 import { Icon } from '../../ui/Icon'
 import { AppBar, Empty, useToast } from '../../ui/kit'
 import { RouteMap } from '../../ui/Map'
@@ -22,12 +21,11 @@ export default function Checkout({ nav }: { nav: CustomerNav }) {
   const [phone, setPhone] = useState(p.phone)
   const [note, setNote] = useState('')
   const [tip, setTip] = useState(20)
-  // Real orders are cash only until the real M-Pesa prompt is connected.
   const real = store.mode === 'real'
-  const mpesaOk = !!shop?.mpesaTill && !real
+  // The shop decides: with a till it is paid there, without one it takes cash.
+  const payment = shop?.mpesaTill ? 'mpesa_till' : 'cash'
   const [signIn, setSignIn] = useState(false)
   const sent = useRef(false)
-  const [payment, setPayment] = useState<PaymentMethod>(mpesaOk ? 'mpesa_till' : 'cash')
   const [busy, setBusy] = useState(false)
   const [addrOpen, setAddrOpen] = useState(!p.landmark)
   const [tried, setTried] = useState(false)
@@ -78,7 +76,7 @@ export default function Checkout({ nav }: { nav: CustomerNav }) {
         .then((order) => {
           const now = orderTotal(order)
           if (now !== total) toast(`Order ${order.id} sent. The price changed: it is now ${ksh(now)}`, 'bell')
-          else toast(`Order ${order.id} sent to ${shop.owner}`, 'check')
+          else toast(order.payment === 'cash' ? `Order ${order.id} sent to ${shop.owner}` : `Order ${order.id} is in. Now pay the shop`, 'check')
           nav.afterOrder(order.id)
         })
         .catch((e: Error) => {
@@ -91,7 +89,7 @@ export default function Checkout({ nav }: { nav: CustomerNav }) {
     const order = store.placeOrder({ customer, note, tip, payment, idempotencyKey })
     if (order) {
       sent.current = true
-      toast(`Order sent to ${shop.owner}`, 'check')
+      toast(order.payment === 'cash' ? `Order sent to ${shop.owner}` : 'Order is in. Now pay the shop', 'check')
       nav.afterOrder(order.id)
     }
   }
@@ -166,29 +164,25 @@ export default function Checkout({ nav }: { nav: CustomerNav }) {
           <Icon name="wallet" />
           <h2>Payment</h2>
         </div>
-        <div className="pay-options">
-          {real && <p className="card-sub">Cash only for now. M-Pesa comes later.</p>}
-          {mpesaOk && (
-            <button className={`pay-opt ${payment === 'mpesa_till' ? 'on' : ''}`} onClick={() => setPayment('mpesa_till')} aria-pressed={payment === 'mpesa_till'}>
-              <span className="mpesa-logo">M</span>
-              <span className="grow">
-                <b>M-Pesa</b>
-                <small>Prompt on your phone · paid to {shop.owner}'s till {shop.mpesaTill}</small>
-              </span>
-              <span className="radio" />
-            </button>
-          )}
-          <button className={`pay-opt ${payment === 'cash' ? 'on' : ''}`} onClick={() => setPayment('cash')} aria-pressed={payment === 'cash'}>
+        {payment === 'cash' ? (
+          <div className="pay-opt">
             <span className="cash-logo">
               <Icon name="cash" size={20} />
             </span>
             <span className="grow">
               <b>Cash on delivery</b>
-              <small>Pay when it arrives</small>
+              <small>Cash only for now at this shop. Have {ksh(total)} ready when it arrives</small>
             </span>
-            <span className="radio" />
-          </button>
-        </div>
+          </div>
+        ) : (
+          <div className="pay-opt">
+            <span className="mpesa-logo">M</span>
+            <span className="grow">
+              <b>M-Pesa to the shop's till {shop.mpesaTill}</b>
+              <small>Next screen: pay {ksh(total)}, then send the code. {shop.owner} starts when the money is there</small>
+            </span>
+          </div>
+        )}
       </section>
 
       <section className="card totals">

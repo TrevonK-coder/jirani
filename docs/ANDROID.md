@@ -30,7 +30,7 @@ unknown developer; that is normal for a test file.
 
 ## What works today
 
-The same as the website: real shops and cash orders, plus the demo behind the Demo button.
+The same as the website: real shops, orders paid on the shop's M-Pesa till or in cash, plus the demo behind the Demo button.
 Files older than build 9 (Dec 30, 2026) have the screens packed inside and do not update themselves.
 
 ## Automatic test on a virtual Android phone

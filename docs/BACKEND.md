@@ -41,6 +41,15 @@ project ref `kupjwgpyhmosujuugsoj`). It is separate from the other Glad To Build
     this until pick-up. The rider given the order marks picked up and delivered; the shop's team can too (small
     shops, a dead phone), except for pool riders. The customer cancels only while the order is new; the shop
     until it is delivered. Delivering a pay-per-sale order books Jirani's 7% fee in the ledger. A refusal says why.
+- **Paying the shop's till** (`20261231170000_till_payments.sql`). Jirani is not connected to M-Pesa and never holds money:
+  - `set_shop_till(shop, till)`: only the owner (not staff); 5 to 7 digits; every change is logged. Empty = back to cash.
+  - `place_order` with a till is `mpesa` + `pending` and copies the till onto the order; without a till it is cash.
+  - `send_mpesa_code(order, code)`: the customer's code. It is a claim, not proof. One code works for one order, per shop and per till.
+  - `till_payment(order, arrived)`: the shop looked in its own M-Pesa. Arrived = `paid` and accepted in one step; otherwise `failed`,
+    and the customer can correct the code.
+  - Cancelling an order that was, or may have been, paid sets `refund = 'due'`; `till_refund(order, sent)` closes it. The shop sends
+    the money back itself.
+  - The delivery fee and the tip come to the till too, so the shop pays the rider, outside the app. The app shows the amount.
 - Payments, payment callbacks and the ledger are written only by the server (service role).
 - A daily-pass shop cannot open without a paid pass for today (Nairobi time).
 
@@ -63,8 +72,8 @@ logged-out visitor, then rolled back. All passed:
 
 ## What the app uses today (31 Dec 2026)
 
-- **Real side:** shops, items, riders, orders and fees all come from the database, live. Orders are **cash only**
-  until M-Pesa is connected, and shops pay per sale (the daily pass needs M-Pesa). Fees are shown, not collected.
+- **Real side:** shops, items, riders, orders and fees all come from the database, live. Customers pay the shop's own
+  M-Pesa till; a shop without a till takes cash. Shops pay per sale (the daily pass needs a connected M-Pesa). Fees are shown, not collected.
 - **Demo side:** behind the Demo button, on the phone only. It has no database calls at all.
 - Not signed in: people can browse real shops. Ordering, running a shop and riding ask them to sign in.
 
@@ -113,7 +122,8 @@ Phone codes need settings only the dashboard can change:
 
 ## Next steps
 
-1. **M-Pesa.** An Edge Function sends the STK push and receives the callback (Daraja sandbox first).
+1. **Connected M-Pesa.** An Edge Function sends the STK push and receives the callback (Daraja sandbox first), so the shop no longer
+   checks each payment by hand.
 2. **Collecting the 7% fees and the daily pass** once M-Pesa works.
 3. **Item photos** from the shop's phone, a password reset, and the rider's live position.
 4. **Felix:** review the rules in the migrations, then run the spec's 12 critical scenarios.

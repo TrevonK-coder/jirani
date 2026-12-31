@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react'
-import { isActive, itemsLabel, ksh, orderTotal, statusLabel, timeAgo, useStore } from '../../store'
+import { isActive, itemsLabel, ksh, orderStatus, orderTotal, timeAgo, useStore } from '../../store'
 import type { Order } from '../../types'
 import { Icon } from '../../ui/Icon'
 import { AppBar, Empty, useToast } from '../../ui/kit'
@@ -111,7 +111,7 @@ function OrderRow({ order, onOpen, live, action }: { order: Order; onOpen: () =>
         </small>
         <span className={`status status-${order.status}`}>
           {live && <i className="live-dot" />}
-          {statusLabel[order.status]}
+          {orderStatus(order)}
         </span>
       </div>
       {action ?? <Icon name="chevronRight" />}

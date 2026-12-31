@@ -2,7 +2,7 @@
 
 **Your neighbourhood shops, delivered by their own boda.**
 
-**Live:** https://jirani.gladtobuild.tech. Real shops and real orders (cash only until M-Pesa is connected). The **Demo** button on the first screen opens made-up shops for showing people. Pushes to `main` deploy automatically on Vercel under Glad To Build.
+**Live:** https://jirani.gladtobuild.tech. Real shops and real orders (paid to the shop's own M-Pesa till, or in cash when a shop has no till). The **Demo** button on the first screen opens made-up shops for showing people. Pushes to `main` deploy automatically on Vercel under Glad To Build.
 
 **Going live in Kenya:** see [docs/LAUNCH_PLAN.md](docs/LAUNCH_PLAN.md).
 

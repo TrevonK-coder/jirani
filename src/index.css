@@ -446,6 +446,30 @@ b { font-weight: 700; }
 .pay-card { display: flex; align-items: center; gap: 12px; padding: 14px; border-radius: 18px; margin-top: 12px; background: var(--brand-soft); border: 1px solid color-mix(in srgb, var(--mpesa) 30%, transparent); }
 @supports (color: color-mix(in srgb, red, red)) { .pay-card { background: color-mix(in srgb, var(--mpesa) 12%, var(--surface)); } }
 .pay-card b { display: block; }
+.pay-card.late { background: var(--sun-soft); border-color: color-mix(in srgb, var(--sun) 40%, transparent); }
+.pay-card .text-btn { margin-top: 6px; }
+.pay-box { margin-top: 16px; padding: 16px; border-radius: 18px; border: 1.5px solid var(--line); }
+.pay-box > p { color: var(--ink-2); font-size: 0.9rem; margin: 2px 0 12px; }
+.pay-title { font-size: 1.05rem; }
+.pay-late { background: var(--sun-soft); border-radius: 14px; padding: 13px 14px; margin-bottom: 16px; }
+.pay-late p { color: var(--ink-2); font-size: 0.9rem; margin: 2px 0 10px; }
+.pay-facts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin: 12px 0; }
+.pay-fact { display: flex; flex-direction: column; align-items: flex-start; gap: 1px; padding: 11px 13px; border-radius: 14px; background: var(--brand-soft); text-align: left; min-width: 0; }
+.pay-fact b { font-size: 1.25rem; font-weight: 800; font-variant-numeric: tabular-nums; }
+.pay-fact span { color: var(--brand); font-weight: 700; font-size: 0.82rem; }
+.pay-steps { margin: 0 0 14px; padding-left: 20px; color: var(--ink-2); font-size: 0.92rem; }
+.pay-steps li { padding: 3px 0; }
+.pay-box > .hint-text { display: block; margin-top: 10px; }
+.check-pay { margin-top: 12px; padding: 14px; border-radius: 16px; background: var(--bg); }
+.check-pay.on { background: var(--sun-soft); }
+.check-pay p { color: var(--ink-2); font-size: 0.9rem; margin: 3px 0 12px; }
+.check-pay .btn + .btn { margin-top: 8px; }
+.check-pay .code { letter-spacing: 0.04em; color: var(--ink); }
+.money-back { border-color: var(--sun); }
+.money-back p { color: var(--ink-2); font-size: 0.9rem; margin: 4px 0 0; }
+.money-back > .text-btn { margin-top: 10px; }
+.till-row { margin-bottom: 16px; text-align: left; }
+.owed { color: var(--brand-ink); font-weight: 700; display: block; }
 .pay-card.cash { background: var(--sun-soft); border-color: color-mix(in srgb, var(--sun) 40%, transparent); }
 .panel-h { font-size: 1rem; font-weight: 800; margin: 26px 0 12px; }
 .timeline { list-style: none; padding: 0; margin: 0; }
