@@ -6,7 +6,8 @@ import type { CapacitorConfig } from '@capacitor/cli'
 const config: CapacitorConfig = {
   appId: 'tech.gladtobuild.jirani',
   appName: 'Jirani',
-  webDir: 'dist',
+  // Only a small starter page is packed in the app; it opens the live site (see app-shell/index.html).
+  webDir: 'app-shell',
   android: {
     backgroundColor: '#0b7a47',
   },

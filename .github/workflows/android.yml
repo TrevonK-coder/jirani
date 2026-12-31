@@ -1,12 +1,13 @@
 # Builds the Jirani Android test app (APK) on GitHub's machines.
-# Every push to main that touches the app makes a new build and puts it on the
+# The app opens the live site, so ordinary changes need no new build. Every push to main that
+# touches the Android shell itself makes a new build and puts it on the
 # "android-test" pre-release, so testers always download the latest from one link.
 name: Android test app
 
 on:
   push:
     branches: [main]
-    paths: ['src/**', 'public/**', 'index.html', 'android/**', 'capacitor.config.ts', 'package*.json', 'vite.config.ts', '.github/workflows/android.yml']
+    paths: ['app-shell/**', 'android/**', 'capacitor.config.ts', '.github/workflows/android.yml']
   workflow_dispatch:
 
 permissions:
@@ -33,12 +34,10 @@ jobs:
           distribution: temurin
           java-version: 21
 
-      - name: Build the web app
-        run: |
-          npm ci
-          npm run build
+      - name: Install Capacitor
+        run: npm ci
 
-      - name: Copy it into the Android project
+      - name: Copy the starter page into the Android project
         run: npx cap sync android
 
       - uses: gradle/actions/setup-gradle@v4
