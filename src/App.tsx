@@ -5,10 +5,8 @@ import type { IconName } from './ui/Icon'
 import CustomerApp from './screens/customer/CustomerApp'
 import ShopApp from './screens/shop/ShopApp'
 import RiderApp from './screens/rider/RiderApp'
-import { useStore } from './store'
+import { useMode } from './mode'
 import { SignInRow } from './ui/SignIn'
-
-const ROLE_KEY = 'jirani-role'
 
 const ROLES: { id: Role; icon: IconName; title: string; text: string }[] = [
   { id: 'customer', icon: 'box', title: 'Order to my door', text: 'Mboga, gas, unga and more from shops near you' },
@@ -17,10 +15,36 @@ const ROLES: { id: Role; icon: IconName; title: string; text: string }[] = [
 ]
 
 export default function App() {
-  const store = useStore()
+  const { mode } = useMode()
+  // The key starts the app from its welcome screen when switching between real and demo.
+  return mode === 'demo' ? (
+    <div className="is-demo">
+      <DemoBar />
+      <Main key="demo" roleKey="jirani-demo-role" />
+    </div>
+  ) : (
+    <Main key="real" roleKey="jirani-role" />
+  )
+}
+
+/** Always on screen in the demo, so nobody mistakes made-up shops for real ones. */
+function DemoBar() {
+  const { leaveDemo } = useMode()
+  return (
+    <div className="demo-bar" role="status">
+      <span>
+        <b>DEMO</b> Made-up shops. Nothing here is real.
+      </span>
+      <button onClick={leaveDemo}>Leave demo</button>
+    </div>
+  )
+}
+
+function Main({ roleKey }: { roleKey: string }) {
+  const { mode, enterDemo } = useMode()
   const [role, setRole] = useState<Role | null>(() => {
     try {
-      return localStorage.getItem(ROLE_KEY) as Role | null
+      return localStorage.getItem(roleKey) as Role | null
     } catch {
       return null
     }
@@ -28,8 +52,8 @@ export default function App() {
 
   const choose = (r: Role | null) => {
     try {
-      if (r) localStorage.setItem(ROLE_KEY, r)
-      else localStorage.removeItem(ROLE_KEY)
+      if (r) localStorage.setItem(roleKey, r)
+      else localStorage.removeItem(roleKey)
     } catch {
       /* ignore */
     }
@@ -68,10 +92,21 @@ export default function App() {
             </button>
           ))}
         </div>
-        <div className="menu welcome-signin">
-          <SignInRow />
-        </div>
-        <p className="fine">{store.user ? 'Signed in: orders are real and saved in the database' : 'Preview with sample shops in Eldoret'}</p>
+        {mode === 'real' ? (
+          <div className="menu welcome-signin">
+            <SignInRow />
+            <button onClick={enterDemo}>
+              <Icon name="sparkle" />
+              <span className="grow">
+                Demo
+                <small>Made-up shops, to show others how it looks</small>
+              </span>
+              <Icon name="chevronRight" size={18} />
+            </button>
+          </div>
+        ) : (
+          <p className="fine">Demo with made-up shops, riders and M-Pesa. It stays on this phone.</p>
+        )}
       </div>
     </main>
   )

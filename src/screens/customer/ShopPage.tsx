@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { etaLabel, ksh, useStore } from '../../store'
 import type { Item } from '../../types'
 import { Icon } from '../../ui/Icon'
-import { Stepper, useToast } from '../../ui/kit'
+import { Empty, Stepper, useToast } from '../../ui/kit'
 import { CATEGORIES, ShopCover, coverPhotos } from '../../ui/visuals'
 import { ItemImage, photoOf } from '../../ui/ItemImage'
 import { SpotMap } from '../../ui/Map'
@@ -45,7 +45,7 @@ export default function ShopPage({ shopId, nav }: { shopId: string; nav: Custome
     return () => window.removeEventListener('scroll', onScroll)
   }, [sections])
 
-  if (!shop) return null
+  if (!shop) return <Empty icon="store" title="This shop is not here any more" />
   const cat = CATEGORIES[shop.category]
   const otherBasket = store.basket.shopId && store.basket.shopId !== shop.id ? store.shops.find((s) => s.id === store.basket.shopId) : null
   const qtyOf = (id: string) => (store.basket.shopId === shop.id ? store.basket.qty[id] ?? 0 : 0)
@@ -97,7 +97,8 @@ export default function ShopPage({ shopId, nav }: { shopId: string; nav: Custome
         <div className="trust">
           <Icon name="shield" size={20} />
           <span>
-            Delivered by <b>{shop.owner}'s own rider</b> · Open {shop.hours}
+            Delivered by <b>{shop.owner} or their own rider</b>
+            {shop.hours ? ` · Open ${shop.hours}` : ''}
           </span>
         </div>
         <DirectionsButton className="where" to={shop} toLabel={shop.name} mode="place" ariaLabel={`Open ${shop.name} in Google Maps or Apple Maps`}>

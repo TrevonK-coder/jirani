@@ -6,6 +6,8 @@ import { Icon } from '../../ui/Icon'
 import { ShopsMap } from '../../ui/Map'
 import { CATEGORIES, ShopCover, coverPhotos } from '../../ui/visuals'
 import { AddressSheet } from './AddressSheet'
+import { Empty } from '../../ui/kit'
+import { Waiting } from '../../ui/SignIn'
 import type { CustomerNav } from './CustomerApp'
 
 const greeting = () => {
@@ -31,15 +33,20 @@ export default function Home({ nav }: { nav: CustomerNav }) {
     return m
   }, [store.items, store.shops])
 
-  const shops = store.shops
+  // A shop with nothing on its shelf yet has nothing to order.
+  const listed = useMemo(() => {
+    const stocked = new Set(store.items.map((i) => i.shopId))
+    return store.shops.filter((s) => stocked.has(s.id))
+  }, [store.items, store.shops])
+  const shops = listed
     .filter((s) => cat === 'all' || s.category === cat)
     .sort((a, b) => Number(b.isOpen) - Number(a.isOpen) || a.distanceKm - b.distanceKm)
-  const fastest = [...store.shops]
+  const fastest = [...listed]
     .filter((s) => s.isOpen)
     .sort((a, b) => a.prepMins + (a.rideMins ?? 0) - (b.prepMins + (b.rideMins ?? 0)))
     .slice(0, 4)
   const pickedShop = shops.find((s) => s.id === picked)
-  const live = store.orders.find(isActive)
+  const live = store.myOrders.find(isActive)
   const first = store.profile.name.split(' ')[0]
 
   return (
@@ -79,6 +86,21 @@ export default function Home({ nav }: { nav: CustomerNav }) {
         </button>
       )}
 
+      {store.status !== 'ready' ? (
+        <Waiting />
+      ) : listed.length === 0 ? (
+        <Empty
+          icon="store"
+          title="No shops here yet"
+          text="Jirani is just starting. Do you run a shop? Be the first in your estate."
+          action={
+            <button className="btn btn-primary" onClick={nav.exit}>
+              Open a shop
+            </button>
+          }
+        />
+      ) : (
+        <>
       <div className="cats" role="tablist" aria-label="Shop types">
         <button className={`cat ${cat === 'all' ? 'on' : ''}`} onClick={() => setCat('all')}>
           <span className="cat-circle">✨</span>
@@ -94,7 +116,7 @@ export default function Home({ nav }: { nav: CustomerNav }) {
         ))}
       </div>
 
-      {cat === 'all' && (
+      {cat === 'all' && fastest.length > 0 && (
         <section>
           <div className="section-head">
             <h2>Fastest to your door</h2>
@@ -115,8 +137,8 @@ export default function Home({ nav }: { nav: CustomerNav }) {
 
       <div className="promo">
         <div>
-          <b>Your shop's own rider</b>
-          <p>Every delivery comes from a boda the shop already knows and trusts.</p>
+          <b>From people you know</b>
+          <p>The shop brings your order itself, or sends a boda it knows and trusts.</p>
         </div>
         <span className="promo-art" aria-hidden="true">
           🏍️
@@ -140,18 +162,21 @@ export default function Home({ nav }: { nav: CustomerNav }) {
               </div>
             ) : (
               <p className="map-hint">
-                {shops.length} shops · tap a pin to see the shop
+                {shops.length} {shops.length === 1 ? 'shop' : 'shops'} · tap a pin to see the shop
               </p>
             )}
           </div>
         ) : (
           <div className="shop-list">
+            {shops.length === 0 && <p className="hint-line">None of these near you yet.</p>}
             {shops.map((s) => (
               <ShopCard key={s.id} shop={s} emojis={emojisFor[s.id] ?? []} images={photosFor[s.id]} onOpen={() => nav.openShop(s.id)} />
             ))}
           </div>
         )}
       </section>
+        </>
+      )}
 
       <AddressSheet open={addrOpen} onClose={() => setAddrOpen(false)} />
     </div>
@@ -163,7 +188,7 @@ export function ShopCard({ shop, emojis, images, onOpen, compact }: { shop: Shop
     <button className={`shop-card ${shop.isOpen ? '' : 'is-closed'} ${compact ? 'compact' : ''}`} onClick={onOpen}>
       <div className="shop-card-cover">
         <ShopCover category={shop.category} emojis={emojis} images={images} closed={!shop.isOpen} />
-        {!shop.isOpen && <span className="closed-tag">Closed · opens {shop.hours.split('–')[0].trim()}</span>}
+        {!shop.isOpen && <span className="closed-tag">Closed{shop.hours ? ` · hours ${shop.hours}` : ''}</span>}
         <span className="eta-tag">{shop.isOpen ? etaLabel(shop) : 'Closed'}</span>
       </div>
       <div className="shop-card-body">

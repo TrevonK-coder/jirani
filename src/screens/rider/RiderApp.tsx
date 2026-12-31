@@ -8,12 +8,15 @@ import { ItemImage, photoOf } from '../../ui/ItemImage'
 import { RouteMap } from '../../ui/Map'
 import { streetOnly } from '../../geo'
 import { DirectionsButton } from '../../ui/Directions'
+import { SignInGate, Waiting } from '../../ui/SignIn'
 
-const RIDER_KEY = 'jirani-me-rider'
 
 export default function RiderApp({ onExit }: { onExit: () => void }) {
   const store = useStore()
   const toast = useToast()
+  const real = store.mode === 'real'
+  const RIDER_KEY = real ? 'jirani-real-rider' : 'jirani-me-rider'
+  const [joining, setJoining] = useState(false)
   const [riderId, setRiderId] = useState<string | null>(() => {
     try {
       return localStorage.getItem(RIDER_KEY)
@@ -30,12 +33,33 @@ export default function RiderApp({ onExit }: { onExit: () => void }) {
     }
     setRiderId(id)
   }
-  const rider = store.riders.find((r) => r.id === riderId)
+  // Real side: only the places this person holds. With just one, go straight in.
+  const rider = store.myRiders.find((r) => r.id === riderId) ?? (real && store.myRiders.length === 1 ? store.myRiders[0] : undefined)
+
+  if (real && store.accountReady && !store.user)
+    return (
+      <SignInGate
+        bar="Rider"
+        icon="bike"
+        hero="rider-hero"
+        title="Deliver for your shop"
+        text="Create an account, then type the code your shop gives you."
+        onBack={onExit}
+      />
+    )
+  if (real && !store.accountReady)
+    return (
+      <div className="page login">
+        <AppBar title="Rider" onBack={onExit} />
+        <Waiting />
+      </div>
+    )
+  if (real && (joining || store.myRiders.length === 0)) return <JoinShop onBack={() => (joining ? setJoining(false) : onExit())} onDone={() => setJoining(false)} />
 
   if (!rider) {
     return (
       <div className="page login">
-        <AppBar title="Rider login" onBack={onExit} />
+        <AppBar title={real ? 'Your shops' : 'Demo riders'} onBack={onExit} />
         <div className="login-hero rider-hero">
           <div className="login-icon">
             <Icon name="bike" size={30} />
@@ -43,9 +67,9 @@ export default function RiderApp({ onExit }: { onExit: () => void }) {
           <h2>Deliver for your shop</h2>
           <p>Get trips from the shop you ride for, plus every tip.</p>
         </div>
-        <p className="demo-note">Demo: choose a rider. In the real app the shop invites you by SMS.</p>
+        <p className="demo-note">{real ? 'Choose who you ride for now.' : 'Demo: choose a made-up rider.'}</p>
         <div className="pick-list">
-          {store.riders.map((r) => {
+          {store.myRiders.map((r) => {
             const shop = store.shops.find((s) => s.id === r.shopId)
             return (
               <button key={r.id} className="pick" onClick={() => pick(r.id)}>
@@ -53,7 +77,8 @@ export default function RiderApp({ onExit }: { onExit: () => void }) {
                 <span className="grow">
                   <b>{r.name}</b>
                   <small>
-                    {shop ? `Rides for ${shop.name}` : `Jirani pool · ★ ${r.rating ?? 4.8}`} · {r.plate}
+                    {shop ? `Rides for ${shop.name}` : `Jirani pool${r.rating ? ` · ★ ${r.rating}` : ''}`}
+                    {r.plate ? ` · ${r.plate}` : ''}
                   </small>
                 </span>
                 <Icon name="chevronRight" size={18} />
@@ -79,13 +104,18 @@ export default function RiderApp({ onExit }: { onExit: () => void }) {
     <div className="rider-app">
       <header className={`r-head ${rider.online ? 'on' : ''}`}>
         <div className="r-top">
-          <button className="icon-btn" onClick={() => pick(null)} aria-label="Switch rider">
+          <button className="icon-btn" onClick={() => (real && store.myRiders.length === 1 ? onExit() : pick(null))} aria-label={real ? 'Back' : 'Switch rider'}>
             <Icon name="back" />
           </button>
           <div className="grow">
             <small>Riding for</small>
             <b>{shop ? shop.name : 'Jirani pool'}</b>
           </div>
+          {real && (
+            <button className="icon-btn" onClick={() => setJoining(true)} aria-label="Ride for another shop too">
+              <Icon name="plus" />
+            </button>
+          )}
           <div className="avatar">{rider.name[0]}</div>
         </div>
         <div className="r-status">
@@ -155,10 +185,70 @@ export default function RiderApp({ onExit }: { onExit: () => void }) {
   )
 }
 
+/** Real riders join a shop with the one-time code its owner gives them. */
+function JoinShop({ onBack, onDone }: { onBack: () => void; onDone: () => void }) {
+  const store = useStore()
+  const toast = useToast()
+  const [code, setCode] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  const clean = code.replace(/[^0-9a-z]/gi, '')
+  const join = async () => {
+    setBusy(true)
+    setError('')
+    try {
+      await store.joinShop(clean)
+      toast("You're in. Deliveries will show here", 'bike')
+      onDone()
+    } catch (e) {
+      setError((e as Error).message)
+      setBusy(false)
+    }
+  }
+  return (
+    <div className="page login">
+      <AppBar title="Join a shop" onBack={onBack} />
+      <div className="login-hero rider-hero">
+        <div className="login-icon">
+          <Icon name="bike" size={30} />
+        </div>
+        <h2>Type your shop's code</h2>
+        <p>The shop owner gets it in Riders → Add a rider. It has 8 letters and numbers.</p>
+      </div>
+      <form
+        className="form pad setup-form"
+        onSubmit={(e) => {
+          e.preventDefault()
+          if (!busy && clean.length === 8) void join()
+        }}
+      >
+        <label className="field">
+          <span>Code</span>
+          <input
+            className="code-input"
+            value={code}
+            onChange={(e) => setCode(e.target.value.toUpperCase().slice(0, 11))}
+            placeholder="A1B2-C3D4"
+            autoCapitalize="characters"
+            autoComplete="off"
+            autoCorrect="off"
+            spellCheck={false}
+          />
+        </label>
+        {error && <p className="error">{error}</p>}
+        <button className="btn btn-primary btn-block" type="submit" disabled={busy || clean.length !== 8}>
+          <Icon name="bike" size={18} /> {busy ? 'Checking…' : 'Join this shop'}
+        </button>
+      </form>
+    </div>
+  )
+}
+
 function Job({ order }: { order: Order }) {
   const store = useStore()
   const toast = useToast()
-  const shop = store.shops.find((s) => s.id === order.shopId)!
+  const shop = store.shops.find((s) => s.id === order.shopId)
+  if (!shop) return null
   const pickedUp = order.status === 'picked_up'
   const cash = order.payment === 'cash'
 

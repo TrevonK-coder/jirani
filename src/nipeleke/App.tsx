@@ -6,7 +6,21 @@ import Passenger from './Passenger'
 type Role = 'passenger' | 'driver'
 const ROLE_KEY = 'nipeleke-role'
 
+/** Everything in Nipeleke is made up for now, so the whole app says so, on every screen. */
 export default function App() {
+  return (
+    <div className="is-demo np-demo">
+      <div className="demo-bar" role="status">
+        <span>
+          <b>DEMO</b> Made-up drivers. No real ride will come.
+        </span>
+      </div>
+      <Screens />
+    </div>
+  )
+}
+
+function Screens() {
   const [role, setRole] = useState<Role | null>(() => {
     try {
       return localStorage.getItem(ROLE_KEY) as Role | null
@@ -64,7 +78,7 @@ export default function App() {
             <Icon name="chevronRight" size={20} />
           </button>
         </div>
-        <p className="fine">Preview on the real map of Eldoret with demo drivers. Nothing is charged.</p>
+        <p className="fine">This is a demo to show how it will work. The map of Eldoret is real; the drivers, trips and payments are not.</p>
       </div>
     </main>
   )

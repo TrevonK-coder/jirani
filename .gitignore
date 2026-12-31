@@ -26,3 +26,5 @@ dist-ssr
 .env*.local
 .env
 e2e/shots/
+e2e/phones/.build/
+e2e/phones/node_modules

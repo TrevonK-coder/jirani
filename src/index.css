@@ -780,3 +780,28 @@ b { font-weight: 700; }
 
 .photo-credit { padding-top: 0; }
 .photo-credit a { color: inherit; text-decoration: underline; text-underline-offset: 2px; }
+
+/* ==========================================================================
+   Demo strip, shop set-up, rider codes
+   ========================================================================== */
+:root { --demo-h: 0px; }
+.is-demo { --demo-h: 38px; padding-top: var(--demo-h); }
+.demo-bar { position: fixed; top: 0; left: 50%; transform: translateX(-50%); width: 100%; max-width: 520px; height: 38px; z-index: 40; display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 0 12px; background: repeating-linear-gradient(-45deg, #ffc23d 0 14px, #ffb514 14px 28px); color: #2b1d00; font-size: 0.8rem; font-weight: 600; }
+.demo-bar span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.demo-bar b { letter-spacing: 0.06em; margin-right: 4px; }
+.demo-bar button { flex: none; padding: 5px 11px; border-radius: 999px; background: #2b1d00; color: #fff; font-weight: 700; }
+.is-demo .appbar:not(.appbar-clear), .is-demo .search-top, .is-demo .m-head, .is-demo .float-bar { top: var(--demo-h); }
+.is-demo .section-tabs { top: calc(64px + var(--demo-h)); }
+.is-demo .toasts { top: calc(14px + var(--demo-h)); }
+.gate-actions { display: flex; flex-direction: column; gap: 10px; margin-top: 18px; }
+.gate-actions .btn-lg { justify-content: center; }
+.setup-form { margin-top: 18px; }
+.setup-card { margin: 14px 16px 0; padding: 16px; border-radius: 18px; background: var(--sun-soft); }
+.setup-card b { font-size: 1.05rem; }
+.setup-card p { color: var(--ink-2); font-size: 0.9rem; margin: 2px 0 12px; }
+.m-cancel { text-align: center; padding: 4px 0 2px; }
+.m-actions .text-btn { margin: 0 auto; }
+.join-code { font-size: 2.1rem; font-weight: 800; letter-spacing: 0.08em; text-align: center; padding: 14px; border-radius: 16px; background: var(--blue-soft); color: var(--blue); font-variant-numeric: tabular-nums; user-select: all; }
+.code-input { font-size: 1.4rem !important; font-weight: 700; letter-spacing: 0.08em; text-align: center; }
+.spinner.big { width: 34px; height: 34px; border-color: var(--line); border-top-color: var(--brand); }
+.empty .spinner.big { margin: 10px 0; }

@@ -5,6 +5,7 @@ import type { PaymentMethod } from '../../types'
 import { Icon } from '../../ui/Icon'
 import { AppBar, Empty, useToast } from '../../ui/kit'
 import { RouteMap } from '../../ui/Map'
+import { SignInSheet } from '../../ui/SignIn'
 import { AddressSheet } from './AddressSheet'
 import type { CustomerNav } from './CustomerApp'
 
@@ -21,8 +22,11 @@ export default function Checkout({ nav }: { nav: CustomerNav }) {
   const [phone, setPhone] = useState(p.phone)
   const [note, setNote] = useState('')
   const [tip, setTip] = useState(20)
-  // Signed in (real orders): cash only until the real M-Pesa prompt is connected.
-  const mpesaOk = !!shop?.mpesaTill && !store.user
+  // Real orders are cash only until the real M-Pesa prompt is connected.
+  const real = store.mode === 'real'
+  const mpesaOk = !!shop?.mpesaTill && !real
+  const [signIn, setSignIn] = useState(false)
+  const sent = useRef(false)
   const [payment, setPayment] = useState<PaymentMethod>(mpesaOk ? 'mpesa_till' : 'cash')
   const [busy, setBusy] = useState(false)
   const [addrOpen, setAddrOpen] = useState(!p.landmark)
@@ -48,7 +52,7 @@ export default function Checkout({ nav }: { nav: CustomerNav }) {
   }
   const ok = !errors.name && !errors.phone && !errors.landmark
 
-  const sent = useRef(false)
+  const belowMin = sub < shop.minOrder
   const place = () => {
     if (sent.current) return // second tap while the first is going through
     setTried(true)
@@ -56,8 +60,9 @@ export default function Checkout({ nav }: { nav: CustomerNav }) {
       if (errors.landmark) setAddrOpen(true)
       return
     }
+    if (real && !store.user) return setSignIn(true) // everything typed here stays
     const customer = { ...p, name: name.trim(), phone: phone.replace(/\s/g, '') }
-    if (store.user) {
+    if (real) {
       sent.current = true
       setBusy(true)
       store
@@ -136,7 +141,7 @@ export default function Checkout({ nav }: { nav: CustomerNav }) {
           <Icon name="heart" />
           <h2>Tip your rider</h2>
         </div>
-        <p className="card-sub">100% goes to {shop.owner}'s rider.</p>
+        <p className="card-sub">100% goes to whoever brings your order.</p>
         <div className="tip-row">
           {TIPS.map((t) => (
             <button key={t} className={`tip ${tip === t ? 'on' : ''}`} onClick={() => setTip(t)}>
@@ -152,7 +157,7 @@ export default function Checkout({ nav }: { nav: CustomerNav }) {
           <h2>Payment</h2>
         </div>
         <div className="pay-options">
-          {store.user && shop.mpesaTill && <p className="card-sub">Real orders are cash for now. The M-Pesa prompt comes next.</p>}
+          {real && <p className="card-sub">Cash only for now. M-Pesa comes later.</p>}
           {mpesaOk && (
             <button className={`pay-opt ${payment === 'mpesa_till' ? 'on' : ''}`} onClick={() => setPayment('mpesa_till')} aria-pressed={payment === 'mpesa_till'}>
               <span className="mpesa-logo">M</span>
@@ -169,7 +174,7 @@ export default function Checkout({ nav }: { nav: CustomerNav }) {
             </span>
             <span className="grow">
               <b>Cash on delivery</b>
-              <small>Pay the rider when it arrives</small>
+              <small>Pay when it arrives</small>
             </span>
             <span className="radio" />
           </button>
@@ -198,12 +203,16 @@ export default function Checkout({ nav }: { nav: CustomerNav }) {
       </section>
 
       <div className="bottom-cta">
-        <button className="btn btn-primary btn-block btn-lg" onClick={place} disabled={busy}>
-          {busy ? 'Sending…' : store.user ? 'Place real order' : 'Place order'}
+        {(!shop.isOpen || belowMin) && (
+          <p className="notice">{!shop.isOpen ? `${shop.name} is closed right now.` : `The smallest order here is ${ksh(shop.minOrder)}. Add a little more.`}</p>
+        )}
+        <button className="btn btn-primary btn-block btn-lg" onClick={place} disabled={busy || !shop.isOpen || belowMin}>
+          {busy ? 'Sending…' : real && !store.user ? 'Sign in and order' : 'Place order'}
           <span>{ksh(total)}</span>
         </button>
       </div>
 
+      {signIn && <SignInSheet open start="up" onClose={() => setSignIn(false)} />}
       <AddressSheet open={addrOpen} onClose={() => setAddrOpen(false)} title="Delivery address" />
     </div>
   )

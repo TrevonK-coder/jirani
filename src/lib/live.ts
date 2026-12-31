@@ -1,8 +1,9 @@
 import type { Session } from '@supabase/supabase-js'
-import type { Order, OrderLine, OrderStatus, PaymentMethod } from '../types'
+import type { LedgerTx } from '../ledger'
+import type { Item, NewShop, Order, OrderLine, OrderStatus, PaymentMethod, Rider, ShopDetails } from '../types'
 import { supabase } from './supabase'
 
-// Real orders in the database, for people who signed in with their phone number.
+// Real orders, shops and riders in the database, for people who are signed in.
 // Everything here goes through the database rules: a customer only gets their own
 // orders, a shop its own, a rider the ones given to them.
 
@@ -62,7 +63,12 @@ export async function saveName(userId: string, name: string) {
   if (name.trim()) await supabase.from('profiles').update({ full_name: name.trim() }).eq('id', userId)
 }
 
+/** Database and network errors in plain words. */
+export const plain = (msg: string) =>
+  /failed to fetch|networkerror|load failed|network request failed|fetch failed/i.test(msg) ? 'No connection. Check your internet and try again' : msg
+
 function friendly(msg: string) {
+  if (plain(msg) !== msg) return plain(msg)
   if (/provider|unsupported phone|sms/i.test(msg) && /disabled|not enabled|unsupported|provider/i.test(msg))
     return 'Phone sign-in is not switched on yet in Supabase'
   if (/email address .* is invalid/i.test(msg)) return 'That email address does not look right'
@@ -78,15 +84,18 @@ function friendly(msg: string) {
 
 // ---------- Orders ----------
 
-const ORDER_COLUMNS = `id, code, idempotency_key, status, payment, payment_status, note,
+const ORDER_COLUMNS = `id, shop_id, rider_id, customer_id, code, idempotency_key, status, payment, payment_status, note,
   customer_name, customer_phone, estate, landmark, place, lat, lng,
   delivery_fee_minor, tip_minor, shop_plan, dispatch, created_at, updated_at,
-  shops!inner(slug), riders(slug),
-  order_lines(name, unit, emoji, price_minor, qty, items(slug)),
+  shops!inner(demo),
+  order_lines(item_id, name, unit, emoji, price_minor, qty),
   order_events(to_status, at)`
 
 interface OrderRow {
   id: string
+  shop_id: string
+  rider_id: string | null
+  customer_id: string | null
   code: string
   idempotency_key: string
   status: OrderStatus
@@ -106,17 +115,16 @@ interface OrderRow {
   dispatch: Order['dispatch'] | null
   created_at: string
   updated_at: string
-  shops: { slug: string }
-  riders: { slug: string | null } | null
-  order_lines: { name: string; unit: string; emoji: string; price_minor: number; qty: number; items: { slug: string | null } | null }[]
+  order_lines: { item_id: string | null; name: string; unit: string; emoji: string; price_minor: number; qty: number }[]
   order_events: { to_status: OrderStatus; at: string }[]
 }
 
 const toOrder = (r: OrderRow): Order => {
   const times: Order['times'] = {}
-  for (const e of r.order_events) times[e.to_status] = Date.parse(e.at)
+  // The latest time each step happened (a rider can be changed, which repeats 'assigned').
+  for (const e of r.order_events) times[e.to_status] = Math.max(times[e.to_status] ?? 0, Date.parse(e.at))
   const lines: OrderLine[] = r.order_lines.map((l, i) => ({
-    itemId: l.items?.slug ?? `line-${i}`,
+    itemId: l.item_id ?? `line-${i}`,
     name: l.name,
     unit: l.unit,
     emoji: l.emoji,
@@ -126,8 +134,9 @@ const toOrder = (r: OrderRow): Order => {
   return {
     id: r.code,
     dbId: r.id,
-    shopId: r.shops.slug,
-    riderId: r.riders?.slug ?? undefined,
+    customerId: r.customer_id ?? undefined,
+    shopId: r.shop_id,
+    riderId: r.rider_id ?? undefined,
     customerName: r.customer_name,
     customerPhone: r.customer_phone,
     estate: r.estate,
@@ -152,27 +161,13 @@ const toOrder = (r: OrderRow): Order => {
 
 /** Every order this person may see (the database decides), newest first. */
 export async function fetchOrders(): Promise<Order[]> {
-  const { data, error } = await supabase.from('orders').select(ORDER_COLUMNS).order('created_at', { ascending: false }).limit(100)
-  if (error) throw new Error(error.message)
+  const { data, error } = await supabase.from('orders').select(ORDER_COLUMNS).eq('shops.demo', false).order('created_at', { ascending: false }).limit(100)
+  if (error) throw new Error(plain(error.message))
   return (data as unknown as OrderRow[]).map(toOrder)
 }
 
-/** Rider slug -> database id, for the riders this person may see. */
-export async function fetchRiderIds(): Promise<Record<string, string>> {
-  const { data } = await supabase.from('riders').select('id, slug')
-  return Object.fromEntries((data ?? []).filter((r) => r.slug).map((r) => [r.slug as string, r.id as string]))
-}
-
-/** Slug -> database id for a shop and its items (needed to place an order). */
-async function catalogueIds(shopSlug: string) {
-  const { data, error } = await supabase.from('shops').select('id, items(id, slug)').eq('slug', shopSlug).single()
-  if (error || !data) throw new Error('This shop is not in the database yet')
-  const items = Object.fromEntries((data.items as { id: string; slug: string | null }[]).filter((i) => i.slug).map((i) => [i.slug, i.id]))
-  return { shopId: data.id as string, items }
-}
-
 export interface LiveOrderInput {
-  shopSlug: string
+  shopId: string
   lines: OrderLine[]
   payment: PaymentMethod
   idempotencyKey: string
@@ -188,15 +183,9 @@ export interface LiveOrderInput {
 
 /** Place an order through the database. Prices come from the database, not from this phone. */
 export async function placeOrder(o: LiveOrderInput): Promise<Order> {
-  const ids = await catalogueIds(o.shopSlug)
-  const lines = o.lines.map((l) => {
-    const id = ids.items[l.itemId]
-    if (!id) throw new Error(`${l.name} is not in the shop's live list`)
-    return { item_id: id, qty: l.qty }
-  })
   const { data, error } = await supabase.rpc('place_order', {
-    p_shop: ids.shopId,
-    p_lines: lines,
+    p_shop: o.shopId,
+    p_lines: o.lines.map((l) => ({ item_id: l.itemId, qty: l.qty })),
     p_payment: o.payment === 'mpesa_till' ? 'mpesa' : 'cash',
     p_idempotency_key: o.idempotencyKey,
     p_customer_name: o.name,
@@ -209,15 +198,16 @@ export async function placeOrder(o: LiveOrderInput): Promise<Order> {
     p_tip_minor: Math.round(o.tip * 100),
     p_note: o.note?.trim() || null,
   })
-  if (error) throw new Error(error.message)
+  if (error) throw new Error(plain(error.message))
   const { data: row, error: e2 } = await supabase.from('orders').select(ORDER_COLUMNS).eq('id', data as string).single()
   if (e2 || !row) throw new Error(e2?.message ?? 'Order saved, but could not be read back')
   return toOrder(row as unknown as OrderRow)
 }
 
+/** Moves an order along. 'assigned' without a rider means the shop delivers it itself. */
 export async function setStatus(dbId: string, status: OrderStatus, riderDbId?: string) {
   const { error } = await supabase.rpc('set_order_status', { p_order: dbId, p_status: status, p_rider: riderDbId ?? null })
-  if (error) throw new Error(error.message)
+  if (error) throw new Error(plain(error.message))
 }
 
 /** Calls back whenever an order this person can see changes. Returns an unsubscribe function. */
@@ -229,4 +219,123 @@ export function watchOrders(onChange: () => void) {
   return () => {
     void supabase.removeChannel(ch)
   }
+}
+
+// ---------- Running a shop ----------
+
+async function call<T>(fn: string, args: Record<string, unknown>): Promise<T> {
+  const { data, error } = await supabase.rpc(fn, args)
+  if (error) throw new Error(plain(error.message))
+  return data as T
+}
+
+export const openShop = (s: NewShop) =>
+  call<string>('open_shop', {
+    p_name: s.name,
+    p_owner_name: s.owner,
+    p_category: s.category,
+    p_estate: s.estate,
+    p_phone: s.phone,
+    p_lat: s.pin.lat,
+    p_lng: s.pin.lng,
+  })
+
+/** Shops where this person is staff (their own shops are known by their owner). */
+export async function fetchStaffShops(): Promise<string[]> {
+  const { data, error } = await supabase.from('user_roles').select('scope_id').eq('scope_type', 'shop').in('role', ['shop_owner', 'shop_staff'])
+  if (error) throw new Error(plain(error.message))
+  return (data ?? []).map((r) => r.scope_id as string)
+}
+
+/** An update that changed no row was refused by the access rules: say so instead of pretending. */
+async function changed(q: PromiseLike<{ data: unknown[] | null; error: { message: string } | null }>) {
+  const { data, error } = await q
+  if (error) throw new Error(plain(error.message))
+  if (!data?.length) throw new Error('That was not saved. Only the shop can change this')
+}
+
+export const updateShop = (id: string, d: Partial<ShopDetails> & { isOpen?: boolean; plan?: 'commission' }) => {
+  const row = {
+    name: d.name,
+    phone: d.phone,
+    hours: d.hours,
+    delivery_fee_minor: d.deliveryFee === undefined ? undefined : Math.round(d.deliveryFee * 100),
+    min_order_minor: d.minOrder === undefined ? undefined : Math.round(d.minOrder * 100),
+    prep_mins: d.prepMins,
+    is_open: d.isOpen,
+    plan: d.plan,
+  }
+  return changed(supabase.from('shops').update(row).eq('id', id).select('id'))
+}
+
+export const addItem = (it: Omit<Item, 'id' | 'inStock'>) =>
+  changed(
+    supabase
+      .from('items')
+      .insert({ shop_id: it.shopId, name: it.name, section: it.section, unit: it.unit, price_minor: Math.round(it.price * 100), emoji: it.emoji })
+      .select('id'),
+  )
+
+export const updateItem = (id: string, d: { price?: number; inStock?: boolean }) =>
+  changed(
+    supabase
+      .from('items')
+      .update({ price_minor: d.price === undefined ? undefined : Math.round(d.price * 100), in_stock: d.inStock })
+      .eq('id', id)
+      .select('id'),
+  )
+
+// ---------- Riders ----------
+
+export interface LiveRider extends Rider {
+  profileId?: string
+}
+
+/** Riders this person may see: their shop's, themselves, and whoever brings their order. */
+export async function fetchRiders(): Promise<LiveRider[]> {
+  const { data, error } = await supabase.from('riders').select('id, shop_id, profile_id, name, phone, plate, online, active')
+  if (error) throw new Error(plain(error.message))
+  return (data ?? []).map((r) => ({
+    id: r.id,
+    shopId: r.shop_id ?? 'jirani-pool',
+    profileId: r.profile_id ?? undefined,
+    name: r.name,
+    phone: r.phone,
+    plate: r.plate ?? '',
+    online: r.online,
+    joined: !!r.profile_id,
+    removed: !r.active,
+  }))
+}
+
+export const addRider = (r: Omit<Rider, 'id' | 'online'>) =>
+  call<{ id: string; code: string }>('add_rider', { p_shop: r.shopId, p_name: r.name, p_phone: r.phone, p_plate: r.plate || null })
+export const riderCode = (riderId: string) => call<string>('rider_code', { p_rider: riderId })
+export const removeRider = (riderId: string) => call<null>('remove_rider', { p_rider: riderId })
+export async function joinShop(code: string) {
+  const r = await call<{ ok: boolean; error?: string }>('join_shop', { p_code: code })
+  if (!r.ok) throw new Error(r.error ?? 'That code did not work')
+}
+export const setRiderOnline = (id: string, online: boolean) => changed(supabase.from('riders').update({ online }).eq('id', id).select('id'))
+
+// ---------- Fees ----------
+
+/** Jirani's fees for this person's shops, from the ledger in the database. */
+export async function fetchFees(): Promise<LedgerTx[]> {
+  const { data, error } = await supabase
+    .from('ledger_transactions')
+    .select('id, kind, ref, shop_id, created_at, ledger_entries(account, debit_minor, credit_minor)')
+    .order('created_at', { ascending: false })
+    .limit(200)
+  if (error) throw new Error(plain(error.message))
+  return (data ?? []).map((t) => ({
+    id: t.id as string,
+    kind: t.kind as LedgerTx['kind'],
+    ref: t.ref as string,
+    shopId: (t.shop_id ?? '') as string,
+    at: Date.parse(t.created_at as string),
+    lines: (t.ledger_entries as { account: string; debit_minor: number; credit_minor: number }[])
+      .map((e) => ({ account: e.account, debit: e.debit_minor, credit: e.credit_minor }))
+      .sort((a, b) => b.debit - a.debit), // debit line first, as in src/ledger.ts
+  }))
 }

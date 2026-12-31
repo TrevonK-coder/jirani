@@ -3,6 +3,7 @@ import { etaLabel, ksh, useStore } from '../../store'
 import { Icon } from '../../ui/Icon'
 import { Empty, Stepper, useToast } from '../../ui/kit'
 import { ItemImage, photoOf } from '../../ui/ItemImage'
+import { Waiting } from '../../ui/SignIn'
 import type { CustomerNav } from './CustomerApp'
 
 const SUGGESTIONS = ['Sukuma', 'Tomatoes', 'Gas', 'Milk', 'Bread', 'Cement', 'Avocado', 'Beef', 'Water']
@@ -45,9 +46,11 @@ export default function Search({ nav }: { nav: CustomerNav }) {
         </div>
       </div>
 
-      {!q && (
+      {store.status !== 'ready' && <Waiting />}
+      {!q && store.status === 'ready' && store.items.length === 0 && <Empty icon="store" title="No shops here yet" text="When shops open near you, search everything they sell here." />}
+      {!q && store.items.length > 0 && (
         <div className="suggest">
-          <h2 className="list-h">Popular in your estate</h2>
+          <h2 className="list-h">Try one of these</h2>
           <div className="chips wrap">
             {SUGGESTIONS.map((s) => (
               <button key={s} className="chip" onClick={() => setQ(s)}>
@@ -58,7 +61,7 @@ export default function Search({ nav }: { nav: CustomerNav }) {
         </div>
       )}
 
-      {q && results.length === 0 && <Empty icon="search" title={`No results for "${q}"`} text="Try another word, like 'unga' or 'gas'." />}
+      {q && store.status === 'ready' && results.length === 0 && <Empty icon="search" title={`No results for "${q}"`} text="Try another word, like 'unga' or 'gas'." />}
 
       {results.map((g) => {
         const shop = store.shops.find((s) => s.id === g.shopId)!

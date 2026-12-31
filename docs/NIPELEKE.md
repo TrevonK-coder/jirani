@@ -1,6 +1,6 @@
 # Jirani Nipeleke (rides)
 
-**Live preview:** https://nipeleke.gladtobuild.tech (also at `/nipeleke` on the Jirani site). Demo drivers, real map, nothing is charged.
+**Demo only, and it says so on every screen.** https://nipeleke.gladtobuild.tech (also at `/nipeleke` on the Jirani site). Demo drivers, real map, nothing is charged.
 
 *Nipeleke* is Swahili for "take me". It is the rides app next to Jirani shops: a passenger app and
 a driver app for boda, tuk-tuk, car and van in Eldoret.

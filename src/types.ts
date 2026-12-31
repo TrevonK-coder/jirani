@@ -52,6 +52,8 @@ export interface Rider {
   phone: string
   plate: string
   online: boolean
+  removed?: boolean // real riders: no longer with the shop; kept for the names on past orders
+  joined?: boolean // real riders: signed in with their own account through the shop's code
   lat?: number // pool riders: last known position, for ranking
   lng?: number
   rating?: number
@@ -83,7 +85,8 @@ export interface OrderLine {
 
 export interface Order {
   id: string // order code people read out, e.g. JR-48213
-  dbId?: string // set for real orders stored in the database (signed-in mode)
+  dbId?: string // set for real orders stored in the database
+  customerId?: string // real orders: the account that placed it
   shopId: string
   riderId?: string
   customerName: string
@@ -128,4 +131,24 @@ export interface DayPass {
   paidAt: number
   mpesaRef: string
   status: 'active' | 'used' | 'refunded'
+}
+
+/** What a person fills in to open a shop. */
+export interface NewShop {
+  name: string
+  owner: string
+  category: ShopCategory
+  estate: string
+  phone: string
+  pin: { lat: number; lng: number }
+}
+
+/** Shop details the owner can change later. */
+export interface ShopDetails {
+  name: string
+  phone: string
+  hours: string
+  deliveryFee: number
+  minOrder: number
+  prepMins: number
 }

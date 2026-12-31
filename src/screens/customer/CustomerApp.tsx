@@ -62,7 +62,7 @@ export default function CustomerApp({ onExit }: { onExit: () => void }) {
     exit: onExit,
   }
 
-  const active = store.orders.filter(isActive)
+  const active = store.myOrders.filter(isActive)
   const lines = store.basketLines()
   const basketShop = store.shops.find((s) => s.id === store.basket.shopId)
 

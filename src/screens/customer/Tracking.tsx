@@ -12,7 +12,7 @@ import type { CustomerNav } from './CustomerApp'
 const STEPS: { status: OrderStatus; label: string }[] = [
   { status: 'placed', label: 'Order sent' },
   { status: 'accepted', label: 'Shop is packing' },
-  { status: 'assigned', label: 'Rider assigned' },
+  { status: 'assigned', label: 'Ready to leave the shop' },
   { status: 'picked_up', label: 'On the way' },
   { status: 'delivered', label: 'Delivered' },
 ]
@@ -20,8 +20,8 @@ const STEPS: { status: OrderStatus; label: string }[] = [
 const SUB: Record<OrderStatus, (shop: string) => string> = {
   placed: (s) => `${s} will confirm in a moment`,
   accepted: (s) => `${s} is packing your items`,
-  assigned: (s) => `${s}'s rider is picking up your order`,
-  picked_up: () => 'Your rider is on the way. Keep your phone near.',
+  assigned: (s) => `${s} is getting your order on the road`,
+  picked_up: () => 'Your order is on the way. Keep your phone near.',
   delivered: () => 'Enjoy! Thank you for buying local.',
   cancelled: () => 'This order was cancelled.',
 }
@@ -30,7 +30,7 @@ export default function Tracking({ orderId, nav }: { orderId: string; nav: Custo
   const store = useStore()
   const toast = useToast()
   const [cancelOpen, setCancelOpen] = useState(false)
-  const order = store.orders.find((o) => o.id === orderId)
+  const order = store.myOrders.find((o) => o.id === orderId)
   const shop = store.shops.find((s) => s.id === order?.shopId)
   const route = useRoute(shop ?? store.here, order?.pin ?? store.here)
   const now = useNow(order?.status === 'picked_up')
@@ -46,9 +46,11 @@ export default function Tracking({ orderId, nav }: { orderId: string; nav: Custo
   const leftAt = order.times.picked_up
   const etaFrom = leftAt ? leftAt + ride * 60000 : (order.times.accepted ?? order.createdAt) + (shop.prepMins + ride) * 60000
   const etaTo = etaFrom + (leftAt ? 5 : 10) * 60000
-  // Rider position along the road. Demo: simulated from the ride time; the real app uses the rider's GPS.
+  // Rider position along the road: only simulated, so only in the demo. Real orders show the
+  // route without a rider until we share the rider's GPS.
+  const real = store.mode === 'real'
   const riderProgress =
-    order.status === 'assigned' ? 0 : order.status === 'picked_up' && leftAt ? Math.min(0.96, Math.max(0.03, (now - leftAt) / (ride * 60000))) : done ? 1 : null
+    real ? null : order.status === 'assigned' ? 0 : order.status === 'picked_up' && leftAt ? Math.min(0.96, Math.max(0.03, (now - leftAt) / (ride * 60000))) : done ? 1 : null
 
   // Demo helper: moves the order forward as if the shop and rider acted.
   const advance = () => {
@@ -117,13 +119,30 @@ export default function Tracking({ orderId, nav }: { orderId: string; nav: Custo
             <div className="grow">
               <b>{rider.name}</b>
               <small>
-                {order.dispatch === 'pool' ? `Jirani rider · ★ ${rider.rating ?? 4.8}` : `${shop.owner}'s rider`} · <span className="plate">{rider.plate}</span>
+                {order.dispatch === 'pool' ? `Jirani rider${rider.rating ? ` · ★ ${rider.rating}` : ''}` : `${shop.owner}'s rider`}
+                {rider.plate && (
+                  <>
+                    {' '}
+                    · <span className="plate">{rider.plate}</span>
+                  </>
+                )}
               </small>
             </div>
             <a className="round-btn" href={`sms:${rider.phone}`} aria-label={`Message ${rider.name}`}>
               <Icon name="message" size={20} />
             </a>
             <CallLink phone={rider.phone} label={`Call ${rider.name}`} variant="round" />
+          </div>
+        )}
+
+        {!rider && order.dispatch === 'shop' && !done && !cancelled && (order.status === 'assigned' || order.status === 'picked_up') && (
+          <div className="rider-row">
+            <div className="avatar">{shop.owner[0]}</div>
+            <div className="grow">
+              <b>{shop.owner}</b>
+              <small>Brings your order in person</small>
+            </div>
+            <CallLink phone={shop.phone} label={`Call ${shop.owner}`} variant="round" />
           </div>
         )}
 
@@ -159,7 +178,7 @@ export default function Tracking({ orderId, nav }: { orderId: string; nav: Custo
             </span>
             <div className="grow">
               <b>Have {ksh(orderTotal(order))} ready</b>
-              <small>Pay the rider in cash when your order arrives</small>
+              <small>Pay in cash when your order arrives</small>
             </div>
           </div>
         )}
@@ -241,15 +260,8 @@ export default function Tracking({ orderId, nav }: { orderId: string; nav: Custo
           )}
         </div>
 
-        {!done && !cancelled && order.dbId && (
-          <div className="demo-box live-box">
-            <span>
-              <b>Real order</b>
-              <small>{shop.owner}'s phone gets it live. This screen updates by itself.</small>
-            </span>
-          </div>
-        )}
-        {!done && !cancelled && !order.dbId && (
+        {!done && !cancelled && real && <p className="hint-text">This screen updates by itself.</p>}
+        {!done && !cancelled && !real && (
           <div className="demo-box">
             <span>
               <b>Demo mode</b>

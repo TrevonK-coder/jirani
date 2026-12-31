@@ -11,7 +11,7 @@ const { execSync } = require('child_process')
 const path = require('path')
 
 const PKG = 'tech.gladtobuild.jirani'
-const KEY = 'jirani-demo-v4'
+const KEY = 'jirani-demo-v5' // this test runs in the demo, which stays on the phone
 const OUT = path.join(__dirname, 'shots')
 fs.mkdirSync(OUT, { recursive: true })
 
@@ -107,6 +107,9 @@ const check = (name, ok, info = '') => {
   await shot('welcome')
   check('App opens on the welcome screen', await p.locator('.role-customer').count())
 
+  // Everything below is the demo (made-up shops), so the test never makes real orders
+  await tapUntil(p.getByRole('button', { name: /^Demo/ }), '.demo-bar')
+
   // Customer
   await tapUntil(p.locator('.role-customer'), '.shop-card')
   await shot('customer-home')
@@ -150,7 +153,7 @@ const check = (name, ok, info = '') => {
 
   // Shop
   await p.evaluate(() => {
-    localStorage.setItem('jirani-role', 'shop')
+    localStorage.setItem('jirani-demo-role', 'shop')
     localStorage.setItem('jirani-my-shop', 'shop-chebet')
   })
   await relaunch()
@@ -167,7 +170,7 @@ const check = (name, ok, info = '') => {
 
   // Rider
   await p.evaluate((id) => {
-    localStorage.setItem('jirani-role', 'rider')
+    localStorage.setItem('jirani-demo-role', 'rider')
     localStorage.setItem('jirani-me-rider', id)
   }, s.orders[0].riderId)
   await relaunch()
@@ -182,7 +185,7 @@ const check = (name, ok, info = '') => {
   check('Delivered, 7% fee booked', s.orders[0].status === 'delivered' && s.ledger.some((t) => t.kind === 'commission'))
 
   // Shop fees
-  await p.evaluate(() => localStorage.setItem('jirani-role', 'shop'))
+  await p.evaluate(() => localStorage.setItem('jirani-demo-role', 'shop'))
   await relaunch()
   await p.waitForSelector('.pass-card', { timeout: 30000 })
   await p.locator('.pass-card').click({ noWaitAfter: true })

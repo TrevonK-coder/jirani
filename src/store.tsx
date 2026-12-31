@@ -7,24 +7,21 @@ import { estatePoint, fetchDistances, haversineKm } from './geo'
 import type { LatLng } from './geo'
 import { PAYBILL, deferred, entry, owedBy, post, receivable } from './ledger'
 import type { LedgerTx } from './ledger'
-import * as live from './lib/live'
-import { fetchCatalogue, supabase } from './lib/supabase'
-import type { Catalogue } from './lib/supabase'
 import { MARKET, commissionMinor, toMinor } from './market'
 import type { ShopPlan } from './market'
 import { DAILY_PASS, dayKey, settlePasses } from './pricing'
-import type { CustomerProfile, DayPass, Item, Order, OrderLine, OrderStatus, PaymentMethod, Rider, Shop } from './types'
+import type { CustomerProfile, DayPass, Item, NewShop, Order, OrderLine, OrderStatus, PaymentMethod, Rider, Shop, ShopDetails } from './types'
 
-// Demo store: orders, passes and the ledger still live in localStorage on this phone.
-// The shop catalogue (shops, items, prices) is read from Supabase when online; see mergeCatalogue.
-// Screens only talk to the functions exposed here.
+// What every screen talks to (the Store interface), and the DEMO version of it: made-up shops,
+// riders and orders that live only in this phone's localStorage. The demo never reads or writes
+// the database. The real version, with real shops and orders, is src/realStore.tsx.
 
 export interface Basket {
   shopId: string | null
   qty: Record<string, number> // itemId -> qty
 }
 
-interface State {
+export interface State {
   shops: Shop[]
   items: Item[]
   riders: Rider[]
@@ -44,22 +41,41 @@ export interface NewOrder {
   idempotencyKey: string // made once per checkout screen; a second tap returns the same order
 }
 
-/** Signed in with a phone number: orders are real and live in the database. */
+/** The signed-in person (real side only). */
 export interface LiveUser {
   id: string
   phone: string // 07… format; empty when signed in with email
   email?: string
 }
 
-interface Store extends State {
-  /** Set when signed in. Then `orders` are the real orders from the database, not the demo ones. */
+export interface Store extends State {
+  /** 'demo': made-up data on this phone. 'real': real shops and orders from the database. */
+  mode: 'demo' | 'real'
+  /** Real side: is the list of shops here yet? The demo is always 'ready'. */
+  status: 'loading' | 'ready' | 'offline'
+  /** Real side: true once we know who is signed in and which shops and riders are theirs. */
+  accountReady: boolean
+  /** Real side: the last try to reach the database failed. */
+  offline: boolean
+  retry: () => void
   user: LiveUser | null
+  /** Shops this person may run, and rider places they hold. In the demo: all of them. */
+  myShops: Shop[]
+  myRiders: Rider[]
+  /** Orders this person placed as a customer. `orders` also has those of their shop. */
+  myOrders: Order[]
   /** Last error from the database (shown as a toast), cleared with clearNotice. */
   notice: string | null
   clearNotice: () => void
   signOut: () => Promise<void>
-  /** Signed-in checkout: the database prices and saves the order. */
+  /** Real checkout: the database prices and saves the order. */
   placeLiveOrder: (o: NewOrder) => Promise<Order>
+  /** Opens a new shop for this person (closed until they switch it on). Returns its id. */
+  openShop: (s: NewShop) => Promise<string>
+  updateShop: (shopId: string, d: ShopDetails) => Promise<void>
+  /** Real riders: a one-time code to join with their own account. Null in the demo. */
+  riderCode: (riderId: string) => Promise<string | null>
+  joinShop: (code: string) => Promise<void>
   /** Where deliveries go: the customer's map pin, or their estate centre. */
   here: LatLng
   // customer
@@ -71,14 +87,17 @@ interface Store extends State {
   // shop
   setStatus: (orderId: string, status: OrderStatus) => void
   assignRider: (orderId: string, riderId: string) => void
+  /** A small shop brings the order itself: no rider. */
+  deliverMyself: (orderId: string) => void
   /** No shop rider free: give the order to the best-ranked Jirani pool rider. */
   assignPool: (orderId: string) => Ranked | null
   /** M-Pesa confirmation for an order. Safe to call more than once with the same receipt. */
   confirmPayment: (orderId: string, receipt: string) => void
   toggleItem: (itemId: string) => void
   setPrice: (itemId: string, price: number) => void
-  addItem: (item: Omit<Item, 'id' | 'inStock'>) => void
-  toggleShopOpen: (shopId: string) => void
+  addItem: (item: Omit<Item, 'id' | 'inStock'>) => Promise<void>
+  /** Returns false when the shop may not open or the change was refused. */
+  toggleShopOpen: (shopId: string) => Promise<boolean>
   hasPass: (shopId: string) => boolean
   /** Pay-per-sale shops can always open; daily-pass shops need today's pass. */
   canOpen: (shopId: string) => boolean
@@ -87,16 +106,17 @@ interface Store extends State {
   /** Pay-per-sale fees not yet paid, in cents. */
   feesOwed: (shopId: string) => number
   payFees: (shopId: string) => string | null
-  addRider: (r: Omit<Rider, 'id' | 'online'>) => void
-  removeRider: (riderId: string) => void
+  /** Returns the rider's one-time join code (null in the demo). */
+  addRider: (r: Omit<Rider, 'id' | 'online'>) => Promise<string | null>
+  removeRider: (riderId: string) => Promise<void>
   // rider
   toggleRiderOnline: (riderId: string) => void
   // demo
   resetDemo: () => void
 }
 
-const KEY = 'jirani-demo-v4' // v4: shop plans, payment status, ledger, rider pool
-const emptyProfile: CustomerProfile = { name: '', phone: '', estate: 'Elgon View', landmark: '' }
+const KEY = 'jirani-demo-v5' // v5: the demo is on its own, never mixed with the database
+export const emptyProfile: CustomerProfile = { name: '', phone: '', estate: 'Elgon View', landmark: '' }
 const ref = () => 'S' + Math.random().toString(36).slice(2, 10).toUpperCase()
 const DAY = 86400000
 /** Demo M-Pesa receipt, the same for the same order in every open tab. */
@@ -164,38 +184,36 @@ function load(): State {
   return fresh()
 }
 
-/**
- * Fold the live catalogue from Supabase into the demo state. Names, prices, photos and shop
- * details come from the database; open/closed, plan and stock stay as set on this phone
- * (the demo shop screens change them locally). Shops or items only in the database are added.
- */
-function mergeCatalogue(s: State, c: Catalogue): State {
-  // The database is the list of record: a shop or item deleted there disappears here too.
-  // What stays local is demo-only state (open/closed, plan, stock) until those move to the database.
-  const shopById = new Map(s.shops.map((sh) => [sh.id, sh]))
-  const itemById = new Map(s.items.map((it) => [it.id, it]))
-  const shops = c.shops.map((db) => {
-    const mine = shopById.get(db.id)
-    return mine ? { ...mine, ...db, isOpen: mine.isOpen, plan: mine.plan } : { ...db, distanceKm: 0 }
-  })
-  const liveShops = new Set(shops.map((sh) => sh.id))
-  const items = c.items.map((db) => {
-    const mine = itemById.get(db.id)
-    return mine ? { ...mine, ...db, inStock: mine.inStock } : db
-  })
-  const basketGone = s.basket.shopId !== null && !liveShops.has(s.basket.shopId)
-  return {
-    ...s,
-    shops,
-    items,
-    riders: s.riders.filter((r) => r.shopId === POOL || liveShops.has(r.shopId)),
-    basket: basketGone ? { shopId: null, qty: {} } : s.basket,
-  }
+export const Ctx = createContext<Store | null>(null)
+
+/** Road distance and boda time from every shop to the customer's pin (one OSRM request). */
+export function useDistances(list: Omit<Shop, 'distanceKm' | 'rideMins'>[], here: LatLng): Shop[] {
+  const points = list.map((s) => `${s.id}@${s.lat},${s.lng}`).join('|')
+  const listRef = useRef(list)
+  listRef.current = list
+  const [roads, setRoads] = useState<Record<string, { km: number; mins: number }>>({})
+  useEffect(() => {
+    let live = true
+    const now = listRef.current
+    fetchDistances(here, now).then((d) => {
+      if (live) setRoads(Object.fromEntries(now.map((s, i) => [s.id, d[i]])))
+    })
+    return () => {
+      live = false
+    }
+  }, [here, points])
+  return useMemo(
+    () =>
+      list.map((s) => {
+        const road = roads[s.id]
+        const km = road?.km ?? haversineKm(here, s) * 1.35
+        return { ...s, distanceKm: Math.round(km * 10) / 10, rideMins: road?.mins ?? Math.max(2, Math.round(km * 3)) }
+      }),
+    [list, roads, here],
+  )
 }
 
-const Ctx = createContext<Store | null>(null)
-
-export function StoreProvider({ children }: { children: ReactNode }) {
+export function DemoStoreProvider({ children }: { children: ReactNode }) {
   const [state, setState] = useState<State>(load)
   const stateRef = useRef(state)
   stateRef.current = state
@@ -208,83 +226,6 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     }
   }, [state])
 
-  // Live catalogue from the database; the seeded demo data stays if the phone is offline.
-  useEffect(() => {
-    let live = true
-    fetchCatalogue()
-      .then((c) => {
-        if (live && c) setState((s) => mergeCatalogue(s, c))
-      })
-      .catch(() => {})
-    return () => {
-      live = false
-    }
-  }, [])
-
-  // ---------- Signed-in mode: real orders from the database ----------
-  const [user, setUser] = useState<LiveUser | null>(null)
-  const [liveOrders, setLiveOrders] = useState<Order[]>([])
-  const [riderIds, setRiderIds] = useState<Record<string, string>>({})
-  const [notice, setNotice] = useState<string | null>(null)
-  const clearNotice = useCallback(() => setNotice(null), [])
-  useEffect(() => {
-    const apply = (s: { user: { id: string; phone?: string; email?: string } } | null) =>
-      setUser((u) => (s ? (u?.id === s.user.id ? u : { id: s.user.id, phone: live.toLocal(s.user.phone), email: s.user.email || undefined }) : null))
-    supabase.auth.getSession().then(({ data }) => apply(data.session))
-    const { data } = supabase.auth.onAuthStateChange((_e, s) => apply(s))
-    return () => data.subscription.unsubscribe()
-  }, [])
-  const refreshLive = useCallback(async () => {
-    try {
-      const [orders, ids] = await Promise.all([live.fetchOrders(), live.fetchRiderIds()])
-      setLiveOrders(orders)
-      setRiderIds(ids)
-    } catch (e) {
-      setNotice((e as Error).message)
-    }
-  }, [])
-  useEffect(() => {
-    if (!user) {
-      setLiveOrders([])
-      return
-    }
-    void refreshLive()
-    let t: ReturnType<typeof setTimeout> | undefined
-    const stop = live.watchOrders(() => {
-      clearTimeout(t)
-      t = setTimeout(() => void refreshLive(), 300) // one refetch for a burst of changes
-    })
-    return () => {
-      clearTimeout(t)
-      stop()
-    }
-  }, [user, refreshLive])
-  const liveRef = useRef({ liveOrders, riderIds })
-  liveRef.current = { liveOrders, riderIds }
-
-  /** Real order: show the change at once, ask the database, and reload if it says no. */
-  const liveStatus = useCallback(
-    (o: Order, status: OrderStatus, riderSlug?: string) => {
-      const now = Date.now()
-      setLiveOrders((list) =>
-        list.map((x) =>
-          x.id === o.id ? { ...x, status, riderId: riderSlug ?? x.riderId, times: { ...x.times, [status]: now }, updatedAt: now } : x,
-        ),
-      )
-      const riderDb = riderSlug ? liveRef.current.riderIds[riderSlug] : undefined
-      if (riderSlug && !riderDb) {
-        setNotice('That rider is not linked to the database yet')
-        void refreshLive()
-        return
-      }
-      live.setStatus(o.dbId!, status, riderDb).catch((e: Error) => {
-        setNotice(e.message)
-        void refreshLive()
-      })
-    },
-    [refreshLive],
-  )
-
   // Keep several open tabs in sync (handy for demoing customer + shop + rider side by side).
   useEffect(() => {
     const onStorage = (e: StorageEvent) => {
@@ -294,33 +235,11 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     return () => window.removeEventListener('storage', onStorage)
   }, [])
 
-  // Road distance and boda time from every shop to the customer's pin (one OSRM request).
   const here = useMemo<LatLng>(
     () => state.profile.pin ?? estatePoint(state.profile.estate),
     [state.profile.pin, state.profile.estate],
   )
-  const shopPoints = state.shops.map((s) => `${s.id}@${s.lat},${s.lng}`).join('|')
-  const [roads, setRoads] = useState<Record<string, { km: number; mins: number }>>({})
-  useEffect(() => {
-    let live = true
-    const shops = stateRef.current.shops
-    fetchDistances(here, shops).then((d) => {
-      if (live) setRoads(Object.fromEntries(shops.map((s, i) => [s.id, d[i]])))
-    })
-    return () => {
-      live = false
-    }
-  }, [here, shopPoints])
-
-  const shops = useMemo(
-    () =>
-      state.shops.map((s) => {
-        const road = roads[s.id]
-        const km = road?.km ?? haversineKm(here, s) * 1.35
-        return { ...s, distanceKm: Math.round(km * 10) / 10, rideMins: road?.mins ?? Math.max(2, Math.round(km * 3)) }
-      }),
-    [state.shops, roads, here],
-  )
+  const shops = useDistances(state.shops, here)
 
   const patchOrder = useCallback((orderId: string, patch: Partial<Order>) => {
     setState((s) => {
@@ -378,48 +297,52 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         .map((i) => ({ itemId: i.id, name: i.name, unit: i.unit, emoji: i.emoji, price: i.price, qty: basket.qty[i.id] }))
     }
 
-    const liveOrder = (id: string) => (user ? liveRef.current.liveOrders.find((x) => x.id === id) : undefined)
-    // Signed in: the screens see the real orders. Riders that only exist in the database are not
-    // added here; the demo rider list is used for names and pool ranking.
-    const orders = user ? liveOrders : state.orders
-
     return {
       ...state,
-      orders,
+      mode: 'demo',
+      status: 'ready',
+      accountReady: true,
+      offline: false,
+      retry: () => {},
+      user: null,
+      myShops: shops,
+      myRiders: state.riders,
+      myOrders: state.orders,
+      notice: null,
+      clearNotice: () => {},
+      signOut: async () => {},
+      placeLiveOrder: async () => {
+        throw new Error('The demo never places real orders')
+      },
+      openShop: async (n) => {
+        const id = `shop-demo-${Date.now().toString(36)}`
+        const shop: Shop = {
+          id,
+          name: n.name,
+          owner: n.owner,
+          category: n.category,
+          tagline: '',
+          estate: n.estate,
+          lat: n.pin.lat,
+          lng: n.pin.lng,
+          phone: n.phone,
+          deliveryFee: 50,
+          minOrder: 0,
+          prepMins: 10,
+          distanceKm: 0,
+          hours: '7am – 8pm',
+          isOpen: false,
+          plan: 'commission',
+        }
+        setState((s) => ({ ...s, shops: [...s.shops, shop] }))
+        return id
+      },
+      updateShop: async (shopId, d) => setState((s) => ({ ...s, shops: s.shops.map((sh) => (sh.id === shopId ? { ...sh, ...d } : sh)) })),
+      riderCode: async () => null,
+      joinShop: async () => {},
       shops,
       here,
       basketLines,
-      user,
-      notice,
-      clearNotice,
-      signOut: async () => {
-        await live.signOut()
-        setUser(null)
-      },
-      placeLiveOrder: async (o) => {
-        const s = stateRef.current
-        const shop = s.shops.find((x) => x.id === s.basket.shopId)
-        const lines = basketLines()
-        if (!shop || lines.length === 0) throw new Error('Your basket is empty')
-        const created = await live.placeOrder({
-          shopSlug: shop.id,
-          lines,
-          payment: o.payment,
-          idempotencyKey: o.idempotencyKey,
-          name: o.customer.name,
-          phone: o.customer.phone,
-          estate: o.customer.estate,
-          landmark: o.customer.landmark,
-          pin: o.pin ?? o.customer.pin ?? estatePoint(o.customer.estate),
-          place: o.customer.place,
-          tip: o.tip,
-          note: o.note,
-        })
-        void live.saveName(user!.id, o.customer.name)
-        setLiveOrders((list) => [created, ...list.filter((x) => x.id !== created.id)])
-        setState((st) => ({ ...st, profile: o.customer, basket: { shopId: null, qty: {} } }))
-        return created
-      },
 
       setQty: (shopId, itemId, qty) =>
         setState((s) => {
@@ -472,34 +395,25 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         return created
       },
 
-      setStatus: (id, status) => {
-        const lo = liveOrder(id)
-        if (lo) liveStatus(lo, status)
-        else patchOrder(id, { status })
-      },
+      setStatus: (id, status) => patchOrder(id, { status }),
       assignRider: (id, riderId) => {
-        const lo = liveOrder(id)
-        if (lo) return liveStatus(lo, 'assigned', riderId)
         const r = stateRef.current.riders.find((x) => x.id === riderId)
         patchOrder(id, { riderId, status: 'assigned', dispatch: r?.shopId === POOL ? 'pool' : 'shop' })
       },
+      deliverMyself: (id) => patchOrder(id, { riderId: undefined, status: 'assigned', dispatch: 'shop' }),
       assignPool: (id) => {
         const s = stateRef.current
-        const lo = liveOrder(id)
-        const o = lo ?? s.orders.find((x) => x.id === id)
+        const o = s.orders.find((x) => x.id === id)
         const shop = s.shops.find((x) => x.id === o?.shopId)
         if (!o || !shop) return null
-        // Signed in: only pool riders the database lets this shop use (checked and working).
-        const pool = lo ? s.riders.filter((r) => r.shopId !== POOL || liveRef.current.riderIds[r.id]) : s.riders
-        const best = rankPool(shop, pool, lo ? liveRef.current.liveOrders : s.orders)[0]
-        if (best && lo) liveStatus(lo, 'assigned', best.rider.id)
-        else if (best) patchOrder(id, { riderId: best.rider.id, status: 'assigned', dispatch: 'pool' })
+        const best = rankPool(shop, s.riders, s.orders)[0]
+        if (best) patchOrder(id, { riderId: best.rider.id, status: 'assigned', dispatch: 'pool' })
         return best ?? null
       },
       confirmPayment: confirm,
       toggleItem: (itemId) => mapItems((it) => (it.id === itemId ? { ...it, inStock: !it.inStock } : it)),
       setPrice: (itemId, price) => mapItems((it) => (it.id === itemId ? { ...it, price } : it)),
-      addItem: (item) =>
+      addItem: async (item) =>
         setState((s) => ({
           ...s,
           items: [...s.items, { ...item, id: `${item.shopId}-${Date.now().toString(36)}`, inStock: true }],
@@ -546,28 +460,31 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         }))
         return pass
       },
-      toggleShopOpen: (shopId) =>
-        setState((s) => {
-          const shop = s.shops.find((x) => x.id === shopId)
-          const allowed = shop?.plan === 'commission' || s.passes.some((p) => p.shopId === shopId && p.date === dayKey())
-          if (shop && !shop.isOpen && !allowed) return s // a daily-pass shop opens only with today's pass
-          return { ...s, shops: s.shops.map((sh) => (sh.id === shopId ? { ...sh, isOpen: !sh.isOpen } : sh)) }
-        }),
-      addRider: (r) =>
-        setState((s) => ({ ...s, riders: [...s.riders, { ...r, id: `rider-${Date.now().toString(36)}`, online: false }] })),
-      removeRider: (riderId) => setState((s) => ({ ...s, riders: s.riders.filter((r) => r.id !== riderId) })),
+      toggleShopOpen: async (shopId) => {
+        const s = stateRef.current
+        const shop = s.shops.find((x) => x.id === shopId)
+        const allowed = shop?.plan === 'commission' || s.passes.some((p) => p.shopId === shopId && p.date === dayKey())
+        if (!shop || (!shop.isOpen && !allowed)) return false // a daily-pass shop opens only with today's pass
+        setState((st) => ({ ...st, shops: st.shops.map((sh) => (sh.id === shopId ? { ...sh, isOpen: !shop.isOpen } : sh)) }))
+        return true
+      },
+      addRider: async (r) => {
+        setState((s) => ({ ...s, riders: [...s.riders, { ...r, id: `rider-${Date.now().toString(36)}`, online: false }] }))
+        return null
+      },
+      removeRider: async (riderId) => setState((s) => ({ ...s, riders: s.riders.filter((r) => r.id !== riderId) })),
       toggleRiderOnline: (riderId) =>
         setState((s) => ({ ...s, riders: s.riders.map((r) => (r.id === riderId ? { ...r, online: !r.online } : r)) })),
       resetDemo: () => setState(fresh()),
     }
-  }, [state, shops, here, patchOrder, confirm, user, liveOrders, notice, liveStatus])
+  }, [state, shops, here, patchOrder, confirm])
 
   return <Ctx.Provider value={store}>{children}</Ctx.Provider>
 }
 
 export function useStore() {
   const s = useContext(Ctx)
-  if (!s) throw new Error('useStore must be used inside StoreProvider')
+  if (!s) throw new Error('useStore must be used inside a store provider')
   return s
 }
 

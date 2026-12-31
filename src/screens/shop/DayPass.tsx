@@ -31,6 +31,20 @@ export function PassCard({ shop, onOpen }: { shop: Shop; onOpen: () => void }) {
     )
   }
 
+  if (store.mode === 'real')
+    return (
+      <button className="pass-card none" onClick={onOpen}>
+        <span className="pass-ticket">
+          <Icon name="wallet" size={26} />
+        </span>
+        <span className="grow">
+          <b>Choose how you pay Jirani</b>
+          <small>You need this to open</small>
+        </span>
+        <Icon name="chevronRight" />
+      </button>
+    )
+
   if (!today)
     return (
       <button className="pass-card none" onClick={onOpen}>
@@ -64,6 +78,7 @@ type Step = 'info' | 'stk' | 'done' | 'fee-stk' | 'fee-done'
 export function PassSheet({ shop, open, onClose }: { shop: Shop; open: boolean; onClose: () => void }) {
   const store = useStore()
   const toast = useToast()
+  const real = store.mode === 'real' // no M-Pesa yet: pay per sale only, and nothing to pay in the app
   const price = DAILY_PASS[shop.category]
   const today = store.passes.find((p) => p.shopId === shop.id && p.date === dayKey())
   const history = store.passes.filter((p) => p.shopId === shop.id).sort((a, b) => b.date.localeCompare(a.date))
@@ -116,7 +131,7 @@ export function PassSheet({ shop, open, onClose }: { shop: Shop; open: boolean; 
 
   return (
     <Sheet open={open} onClose={onClose} title={step === 'done' ? "You're open!" : step === 'fee-done' ? 'Fees paid' : 'How you pay Jirani'}>
-      {step === 'info' && (
+      {step === 'info' && !real && (
         <div className="plan-switch">
           <Segmented
             value={shop.plan}
@@ -188,7 +203,11 @@ export function PassSheet({ shop, open, onClose }: { shop: Shop; open: boolean; 
             </div>
           </div>
 
-          {owed > 0 ? (
+          {owed > 0 && real ? (
+            <p className="hint-text">
+              You owe Jirani <b>{kshMinor(owed)}</b> so far. You can't pay it in the app yet: Jirani will contact you.
+            </p>
+          ) : owed > 0 ? (
             <button className="btn btn-primary btn-block btn-lg" onClick={() => setStep('fee-stk')}>
               Pay fees with M-Pesa
               <span>{kshMinor(owed)}</span>
@@ -246,7 +265,21 @@ export function PassSheet({ shop, open, onClose }: { shop: Shop; open: boolean; 
         </div>
       )}
 
-      {step === 'info' && shop.plan === 'pass' && (
+      {step === 'info' && shop.plan === 'pass' && real && (
+        <>
+          <p className="sheet-text">The daily pass starts when M-Pesa is connected. For now, pay {pct} of the goods on each delivered order, and nothing when you don't sell.</p>
+          <button
+            className="btn btn-primary btn-block"
+            onClick={() => {
+              store.setPlan(shop.id, 'commission')
+              onClose()
+            }}
+          >
+            Use pay per sale
+          </button>
+        </>
+      )}
+      {step === 'info' && shop.plan === 'pass' && !real && (
         <>
           <div className="pass-hero">
             <small>{today ? 'Active today' : 'Sell all day for'}</small>

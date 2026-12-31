@@ -10,7 +10,8 @@ const KEY = import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY ?? 'sb_publishable_w6G
 export const supabase = createClient(URL, KEY)
 
 interface ShopRow {
-  slug: string
+  id: string
+  owner_id: string | null
   name: string
   owner_name: string
   tagline: string
@@ -29,7 +30,7 @@ interface ShopRow {
 }
 interface ItemRow {
   id: string
-  slug: string | null
+  shop_id: string
   name: string
   emoji: string
   popular: boolean
@@ -38,24 +39,36 @@ interface ItemRow {
   price_minor: number
   image_url: string | null
   in_stock: boolean
-  shops: { slug: string }
 }
 
 export interface Catalogue {
-  shops: Omit<Shop, 'distanceKm' | 'rideMins'>[]
+  shops: (Omit<Shop, 'distanceKm' | 'rideMins'> & { ownerId?: string })[]
   items: Item[]
 }
 
-/** Shops and items from the database (anyone can read them). Null when offline or on error. */
-export async function fetchCatalogue(): Promise<Catalogue | null> {
+/**
+ * Real shops and items from the database (anyone can read them; ids are the database ids).
+ * Demo rows are left out here and by the access rules. Throws when offline or on error,
+ * so "no shops yet" and "no connection" are never confused.
+ */
+export async function fetchCatalogue(): Promise<Catalogue> {
   const [s, i] = await Promise.all([
-    supabase.from('shops').select('slug, name, owner_name, tagline, category, plan, estate, phone, mpesa_till, delivery_fee_minor, min_order_minor, prep_mins, hours, is_open, lat, lng'),
-    supabase.from('items').select('id, slug, name, emoji, popular, section, unit, price_minor, image_url, in_stock, shops!inner(slug)'),
+    supabase
+      .from('shops')
+      .select('id, owner_id, name, owner_name, tagline, category, plan, estate, phone, mpesa_till, delivery_fee_minor, min_order_minor, prep_mins, hours, is_open, lat, lng')
+      .eq('demo', false)
+      .order('created_at'),
+    supabase
+      .from('items')
+      .select('id, shop_id, name, emoji, popular, section, unit, price_minor, image_url, in_stock, shops!inner(demo)')
+      .eq('shops.demo', false)
+      .order('created_at'),
   ])
-  if (s.error || i.error || !s.data?.length) return null
+  if (s.error || i.error) throw new Error((s.error ?? i.error)!.message)
   return {
     shops: (s.data as ShopRow[]).map((r) => ({
-      id: r.slug,
+      id: r.id,
+      ownerId: r.owner_id ?? undefined,
       name: r.name,
       owner: r.owner_name,
       tagline: r.tagline,
@@ -73,8 +86,8 @@ export async function fetchCatalogue(): Promise<Catalogue | null> {
       lng: r.lng,
     })),
     items: (i.data as unknown as ItemRow[]).map((r) => ({
-      id: r.slug ?? r.id,
-      shopId: r.shops.slug,
+      id: r.id,
+      shopId: r.shop_id,
       name: r.name,
       section: r.section,
       unit: r.unit,

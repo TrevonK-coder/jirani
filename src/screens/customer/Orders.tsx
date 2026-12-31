@@ -4,13 +4,14 @@ import type { Order } from '../../types'
 import { Icon } from '../../ui/Icon'
 import { AppBar, Empty, useToast } from '../../ui/kit'
 import { CATEGORIES } from '../../ui/visuals'
+import { Waiting } from '../../ui/SignIn'
 import type { CustomerNav } from './CustomerApp'
 
 export default function Orders({ nav }: { nav: CustomerNav }) {
   const store = useStore()
   const toast = useToast()
-  const active = store.orders.filter(isActive)
-  const past = store.orders.filter((o) => !isActive(o))
+  const active = store.myOrders.filter(isActive)
+  const past = store.myOrders.filter((o) => !isActive(o))
 
   const reorder = (o: Order) => {
     store.clearBasket()
@@ -26,7 +27,14 @@ export default function Orders({ nav }: { nav: CustomerNav }) {
     nav.openBasket()
   }
 
-  if (store.orders.length === 0)
+  if (!store.accountReady)
+    return (
+      <>
+        <AppBar title="Orders" />
+        <Waiting />
+      </>
+    )
+  if (store.myOrders.length === 0)
     return (
       <>
         <AppBar title="Orders" />

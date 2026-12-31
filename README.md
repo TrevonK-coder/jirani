@@ -2,11 +2,11 @@
 
 **Your neighbourhood shops, delivered by their own boda.**
 
-**Live preview:** https://jirani.gladtobuild.tech (sample data, nothing is charged). Pushes to `main` deploy automatically on Vercel under Glad To Build.
+**Live:** https://jirani.gladtobuild.tech. Real shops and real orders (cash only until M-Pesa is connected). The **Demo** button on the first screen opens made-up shops for showing people. Pushes to `main` deploy automatically on Vercel under Glad To Build.
 
 **Going live in Kenya:** see [docs/LAUNCH_PLAN.md](docs/LAUNCH_PLAN.md).
 
-**Also here: Jirani Nipeleke**, the rides app (boda, tuk-tuk, car, van): https://nipeleke.gladtobuild.tech. See [docs/NIPELEKE.md](docs/NIPELEKE.md).
+**Also here: Jirani Nipeleke**, the rides app (boda, tuk-tuk, car, van), still only a demo with made-up drivers: https://nipeleke.gladtobuild.tech. See [docs/NIPELEKE.md](docs/NIPELEKE.md).
 
 Jirani puts local shops (mama mboga, hardware, the estate duka) online, so people
 living deep inside big estates (starting with Eldoret) can order without walking
@@ -28,13 +28,21 @@ Each shop chooses how it pays Jirani: a **daily pass** (KSh 150–200, refunded 
 
 Product photos are real photos from Wikimedia Commons under free licences; credits are in [docs/PHOTO_CREDITS.md](docs/PHOTO_CREDITS.md).
 
-The map is a **real map of Eldoret** from OpenStreetMap: real estates, roads, routes and distances (shops and riders are sample data). See [docs/MAPS.md](docs/MAPS.md).
+The map is a **real map of Eldoret** from OpenStreetMap: real estates, roads, routes and distances. See [docs/MAPS.md](docs/MAPS.md).
 
-## Current status: v0.2 polished prototype
+## Current status: v0.4 pilot
 
-- Runs fully in the browser. Data is stored in `localStorage` on the phone (demo data only, no server yet).
-- Open it in two browser tabs (one as customer, one as shop) and they stay in sync.
-- "Reset demo data" on the welcome screen starts over.
+Two separate sides, never mixed:
+
+- **Real** (what opens): shops, items, riders and orders in the database. One account (email and password) can
+  order, run a shop and ride. Nothing made up is shown; with no shops or no connection it says so.
+- **Demo** (the Demo button): made-up shops, riders, orders and M-Pesa, kept in this phone's `localStorage`
+  under a yellow DEMO strip. It never reads or writes the database. "Reset demo" is in the demo's Account tab.
+
+**A merchant, first time:** sign up → *I run a shop* → set up the shop → add an item → *Open my shop now*.
+Orders then show under Orders with **Accept**. They can bring an order themselves, or add a rider.
+
+**A rider, first time:** the shop adds them in Riders and gets a code → the rider signs up → *I'm a boda rider* → types the code.
 
 ## Android test app
 
@@ -53,9 +61,11 @@ npm run build      # production build in dist/
 ```
 src/
   types.ts              data model (Shop, Item, Rider, Order, DayPass)
-  store.tsx             data store: catalogue from Supabase; real orders when signed in, demo otherwise
+  mode.tsx              real or demo side; each has its own store
+  store.tsx             what screens can use (Store), and the demo version of it (localStorage only)
+  realStore.tsx         the real version: shops, riders, orders and fees from Supabase
   lib/supabase.ts       Supabase client and catalogue fetch (publishable key only)
-  lib/live.ts           phone sign-in and real orders (place_order, set_order_status, realtime)
+  lib/live.ts           sign-in and every real read and write (orders, shops, items, riders)
   geo.ts                real Eldoret estates, road routes, distances, street names (OpenStreetMap)
   market.ts             Kenya settings: currency, phone format, pass prices, commission rate
   pricing.ts            daily pass guarantee rules
@@ -65,10 +75,12 @@ src/
   App.tsx               welcome screen + role picker
   ui/                   design kit: icons, sheets, toasts, steppers, shop covers, real maps (maps.tsx)
   screens/customer/     home, shop, search, basket, checkout, tracking, orders, account
-  screens/shop/         orders board, items, riders, daily pass
+  screens/shop/         open a shop, orders board, items, riders, daily pass
   screens/rider/        deliveries, online switch, earnings
   nipeleke/             Jirani Nipeleke rides app (passenger + driver), entry nipeleke.html
-supabase/migrations/  database: tables, access rules + order functions, demo data (see docs/BACKEND.md)
+supabase/migrations/  database: tables, access rules + functions (see docs/BACKEND.md)
+supabase/tests/       access-rule checks on a throwaway local Postgres (run.sh)
+e2e/phones/           several simulated phones on the real app and the real rules (see its README)
 android/              Android app shell (Capacitor); built by .github/workflows/android.yml
 docs/                 roadmap and how we work together
 ```

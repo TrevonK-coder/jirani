@@ -10,6 +10,7 @@ import type { CustomerNav } from './CustomerApp'
 export default function Account({ nav }: { nav: CustomerNav }) {
   const store = useStore()
   const toast = useToast()
+  const demo = store.mode === 'demo'
   const p = store.profile
   const [edit, setEdit] = useState(false)
   const [name, setName] = useState(p.name)
@@ -17,7 +18,7 @@ export default function Account({ nav }: { nav: CustomerNav }) {
   const [addrOpen, setAddrOpen] = useState(false)
   const [resetOpen, setResetOpen] = useState(false)
 
-  const delivered = store.orders.filter((o) => o.status === 'delivered')
+  const delivered = store.myOrders.filter((o) => o.status === 'delivered')
   const spent = delivered.reduce((s, o) => s + orderTotal(o), 0)
   const shopsUsed = new Set(delivered.map((o) => o.shopId)).size
 
@@ -51,7 +52,7 @@ export default function Account({ nav }: { nav: CustomerNav }) {
       </div>
 
       <div className="menu">
-        <SignInRow />
+        {!demo && <SignInRow />}
         <button onClick={() => setAddrOpen(true)}>
           <Icon name="pin" />
           <span className="grow">
@@ -76,6 +77,7 @@ export default function Account({ nav }: { nav: CustomerNav }) {
           </span>
           <Icon name="chevronRight" size={18} />
         </button>
+        {demo && (
         <button onClick={() => setResetOpen(true)}>
           <Icon name="refresh" />
           <span className="grow">
@@ -84,14 +86,15 @@ export default function Account({ nav }: { nav: CustomerNav }) {
           </span>
           <Icon name="chevronRight" size={18} />
         </button>
+        )}
       </div>
-      <p className="fine">Jirani v0.3 preview · Made for Eldoret 🇰🇪</p>
-      <p className="fine photo-credit">
+      <p className="fine">Jirani{demo ? ' demo' : ''} · Made for Eldoret 🇰🇪</p>
+      {demo && <p className="fine photo-credit">
         Product photos:{' '}
         <a href="https://github.com/TrevonK-coder/jirani/blob/main/docs/PHOTO_CREDITS.md" target="_blank" rel="noreferrer">
           Wikimedia Commons contributors (see credits)
         </a>
-      </p>
+      </p>}
 
       <Sheet open={edit} onClose={() => setEdit(false)} title="Your details">
         <div className="form">

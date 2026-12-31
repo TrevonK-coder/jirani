@@ -7,13 +7,19 @@ import type { IconName } from '../../ui/Icon'
 import { AppBar, CallLink, Empty, Segmented, Sheet, Switch, useToast } from '../../ui/kit'
 import { CATEGORIES } from '../../ui/visuals'
 import { ItemImage, photoOf } from '../../ui/ItemImage'
+import { SignInGate, Waiting } from '../../ui/SignIn'
 import { PassCard, PassSheet } from './DayPass'
+import { OpenShopForm, SetupCard, ShopDetailsSheet } from './ShopSetup'
 
-const SHOP_KEY = 'jirani-my-shop'
 type Tab = 'orders' | 'items' | 'riders'
 
 export default function ShopApp({ onExit }: { onExit: () => void }) {
   const store = useStore()
+  const real = store.mode === 'real'
+  const SHOP_KEY = real ? 'jirani-real-shop' : 'jirani-my-shop'
+  const [creating, setCreating] = useState(false)
+  const [detailsOpen, setDetailsOpen] = useState(false)
+  const [addOpen, setAddOpen] = useState(false)
   const [shopId, setShopId] = useState<string | null>(() => {
     try {
       return localStorage.getItem(SHOP_KEY)
@@ -24,9 +30,14 @@ export default function ShopApp({ onExit }: { onExit: () => void }) {
   const [tab, setTab] = useState<Tab>('orders')
   const [passOpen, setPassOpen] = useState(false)
   const toast = useToast()
-  const shop = store.shops.find((s) => s.id === shopId)
+  // Real side: only this person's own shops. With just one, go straight in.
+  const shop = store.myShops.find((s) => s.id === shopId) ?? (real && store.myShops.length === 1 ? store.myShops[0] : undefined)
 
   const pick = (id: string | null) => {
+    remember(id)
+    setTab('orders')
+  }
+  const remember = (id: string | null) => {
     try {
       if (id) localStorage.setItem(SHOP_KEY, id)
       else localStorage.removeItem(SHOP_KEY)
@@ -34,10 +45,50 @@ export default function ShopApp({ onExit }: { onExit: () => void }) {
       /* ignore */
     }
     setShopId(id)
-    setTab('orders')
   }
 
-  if (!shop) return <ShopLogin onPick={pick} onExit={onExit} />
+  if (real && store.accountReady && !store.user)
+    return (
+      <SignInGate
+        bar="Your shop"
+        icon="store"
+        title="Sell to your whole estate"
+        text="Create an account, set up your shop, and accept orders on your phone."
+        onBack={onExit}
+      />
+    )
+  if (real && !store.accountReady)
+    return (
+      <div className="page login">
+        <AppBar title="Your shop" onBack={onExit} />
+        <Waiting />
+      </div>
+    )
+  if (creating || (real && store.myShops.length === 0))
+    return (
+      <OpenShopForm
+        onBack={() => (creating ? setCreating(false) : onExit())}
+        onDone={(id) => {
+          setCreating(false)
+          remember(id) // keeps the tab: they may already be adding an item
+        }}
+      />
+    )
+  if (!shop) return <ShopLogin onPick={pick} onExit={onExit} onCreate={() => setCreating(true)} />
+
+  const hasItems = store.items.some((i) => i.shopId === shop.id)
+  const flip = async () => {
+    if (!shop.isOpen && !hasItems) {
+      toast('Add at least one item first', 'box')
+      setTab('items')
+      setAddOpen(true)
+      return
+    }
+    // Daily-pass shops need today's pass to open; closing is always allowed.
+    if (!shop.isOpen && !store.canOpen(shop.id)) return setPassOpen(true)
+    const wasOpen = shop.isOpen
+    if (await store.toggleShopOpen(shop.id)) toast(wasOpen ? 'Shop closed. No new orders' : 'Shop open. Orders will show here', 'store')
+  }
 
   const newCount = store.orders.filter((o) => o.shopId === shop.id && o.status === 'placed').length
   const tabs: { id: Tab; label: string; icon: IconName; badge?: number }[] = [
@@ -49,27 +100,24 @@ export default function ShopApp({ onExit }: { onExit: () => void }) {
   return (
     <div className="merchant has-tabs">
       <header className="m-head">
-        <button className="icon-btn" onClick={() => pick(null)} aria-label="Switch shop">
+        <button className="icon-btn" onClick={() => (real && store.myShops.length === 1 ? onExit() : pick(null))} aria-label={real ? 'Back' : 'Switch shop'}>
           <Icon name="back" />
         </button>
         <div className="grow">
           <h1>{shop.name}</h1>
           <small>
-            {shop.estate} · Till {shop.mpesaTill ?? 'not set'}
+            {shop.estate}
+            {shop.mpesaTill ? ` · Till ${shop.mpesaTill}` : ''}
           </small>
         </div>
+        <button className="icon-btn" onClick={() => setDetailsOpen(true)} aria-label="Shop details">
+          <Icon name="edit" size={20} />
+        </button>
         <div className={`open-toggle ${shop.isOpen ? 'on' : ''}`}>
           <span>{shop.isOpen ? 'Open' : 'Closed'}</span>
           <Switch
             on={shop.isOpen}
-            onChange={() => {
-              // Daily-pass shops need today's pass to open; closing is always allowed.
-              if (!shop.isOpen && !store.canOpen(shop.id)) setPassOpen(true)
-              else {
-                store.toggleShopOpen(shop.id)
-                toast(shop.isOpen ? 'Shop closed. No new orders' : 'Shop open', 'store')
-              }
-            }}
+            onChange={() => void flip()}
             label="Shop open"
           />
         </div>
@@ -78,14 +126,30 @@ export default function ShopApp({ onExit }: { onExit: () => void }) {
       <div className="screen-anim" key={tab}>
         {tab === 'orders' && (
           <>
-            <PassCard shop={shop} onOpen={() => setPassOpen(true)} />
+            {(real || !hasItems) && (
+              <SetupCard
+                shop={shop}
+                onItems={() => {
+                  setTab('items')
+                  setAddOpen(true)
+                }}
+                onOpen={() => void flip()}
+              />
+            )}
+            {(hasItems || shop.plan === 'pass') && <PassCard shop={shop} onOpen={() => setPassOpen(true)} />}
             <OrdersTab shop={shop} />
           </>
         )}
-        {tab === 'items' && <ItemsTab shop={shop} />}
+        {tab === 'items' && (
+          <>
+            {hasItems && !shop.isOpen && real && <SetupCard shop={shop} onItems={() => setAddOpen(true)} onOpen={() => void flip()} />}
+            <ItemsTab shop={shop} addOpen={addOpen} setAddOpen={setAddOpen} />
+          </>
+        )}
         {tab === 'riders' && <RidersTab shop={shop} />}
       </div>
 
+      <ShopDetailsSheet shop={shop} open={detailsOpen} onClose={() => setDetailsOpen(false)} />
       <PassSheet shop={shop} open={passOpen} onClose={() => setPassOpen(false)} />
 
       <nav className="tabbar" aria-label="Shop">
@@ -103,11 +167,13 @@ export default function ShopApp({ onExit }: { onExit: () => void }) {
   )
 }
 
-function ShopLogin({ onPick, onExit }: { onPick: (id: string) => void; onExit: () => void }) {
+/** Pick a shop: every made-up shop in the demo, your own shops on the real side. */
+function ShopLogin({ onPick, onExit, onCreate }: { onPick: (id: string) => void; onExit: () => void; onCreate: () => void }) {
   const store = useStore()
+  const real = store.mode === 'real'
   return (
     <div className="page login">
-      <AppBar title="Shop login" onBack={onExit} />
+      <AppBar title={real ? 'Your shops' : 'Demo shops'} onBack={onExit} />
       <div className="login-hero">
         <div className="login-icon">
           <Icon name="store" size={30} />
@@ -115,9 +181,9 @@ function ShopLogin({ onPick, onExit }: { onPick: (id: string) => void; onExit: (
         <h2>Sell to your whole estate</h2>
         <p>Get orders on your phone, pack them, and send your own rider.</p>
       </div>
-      <p className="demo-note">Demo: choose a shop. The real app logs owners in with their phone number.</p>
+      {real ? <p className="demo-note">Choose a shop.</p> : <p className="demo-note">Demo: choose a made-up shop, or try opening a new one.</p>}
       <div className="pick-list">
-        {store.shops.map((s) => (
+        {store.myShops.map((s) => (
           <button key={s.id} className="pick" onClick={() => onPick(s.id)}>
             <span className="order-thumb" style={{ background: CATEGORIES[s.category].tint }}>
               {CATEGORIES[s.category].emoji}
@@ -131,6 +197,11 @@ function ShopLogin({ onPick, onExit }: { onPick: (id: string) => void; onExit: (
             <Icon name="chevronRight" size={18} />
           </button>
         ))}
+        {(!real || store.myShops.length < 3) && (
+          <button className="btn btn-soft btn-block" onClick={onCreate}>
+            <Icon name="plus" size={18} /> Open a new shop
+          </button>
+        )}
       </div>
     </div>
   )
@@ -215,7 +286,7 @@ const NEXT_LABEL: Partial<Record<OrderStatus, string>> = {
 function MerchantOrder({ order }: { order: Order }) {
   const store = useStore()
   const toast = useToast()
-  const riders = store.riders.filter((r) => r.shopId === order.shopId)
+  const riders = store.riders.filter((r) => r.shopId === order.shopId && !r.removed)
   const rider = store.riders.find((r) => r.id === order.riderId)
   const [packed, setPacked] = useState<Record<string, boolean>>({})
   const allPacked = order.lines.every((l) => packed[l.itemId])
@@ -223,6 +294,11 @@ function MerchantOrder({ order }: { order: Order }) {
   const waitingPay = order.paymentStatus === 'pending'
   const shop = store.shops.find((s) => s.id === order.shopId)!
   const noFreeRider = freeShopRiders(shop, store.riders, store.orders).length === 0
+  const [cancelOpen, setCancelOpen] = useState(false)
+  // Who marks picked up and delivered: a rider with the app does it on their phone; otherwise the
+  // shop does it here (it brings the order itself, or the rider has not joined with a code yet).
+  const selfDelivery = order.dispatch === 'shop' && !rider && (order.status === 'assigned' || order.status === 'picked_up')
+  const riderHasApp = !!rider && (store.mode === 'demo' || !!rider.joined)
   const best = order.status === 'accepted' && noFreeRider ? rankPool(shop, store.riders, store.orders)[0] : undefined
 
   return (
@@ -314,7 +390,7 @@ function MerchantOrder({ order }: { order: Order }) {
       {(order.status === 'accepted' || order.status === 'assigned') && (
         <div className="assign">
           <div className="row">
-            <b>{rider ? 'Rider' : allPacked ? 'Packed! Send it with:' : 'Send with your rider'}</b>
+            <b>{order.status === 'assigned' ? 'Who brings it' : allPacked ? 'Packed! Who brings it?' : 'Who brings it?'}</b>
             <small>{order.status === 'accepted' && `${Object.values(packed).filter(Boolean).length}/${order.lines.length} packed`}</small>
           </div>
           <div className="rider-chips">
@@ -332,8 +408,20 @@ function MerchantOrder({ order }: { order: Order }) {
                 <i className={`presence ${r.online ? 'on' : ''}`} title={r.online ? 'Online' : 'Offline'} />
               </button>
             ))}
+            <button
+              className={`rider-chip ${selfDelivery ? 'on' : ''}`}
+              onClick={() => {
+                store.deliverMyself(order.id)
+                toast('You bring this one yourself', 'store')
+              }}
+            >
+              <span className="avatar avatar-sm">
+                <Icon name="store" size={16} />
+              </span>
+              I'll bring it myself
+            </button>
           </div>
-          {riders.length === 0 && <small className="hint-text">Add a rider in the Riders tab, or use the Jirani pool.</small>}
+          {riders.length === 0 && <small className="hint-text">Have a boda rider? Add them in the Riders tab.</small>}
           {best && (
             <button
               className="pool-offer"
@@ -355,17 +443,65 @@ function MerchantOrder({ order }: { order: Order }) {
         </div>
       )}
 
-      {NEXT_LABEL[order.status] && (
+      {riderHasApp && NEXT_LABEL[order.status] && (
         <div className="m-status">
           <span className="live-dot" />
           {NEXT_LABEL[order.status]}
-          {rider && (
-            <span className="grow-right">
-              <CallLink phone={rider.phone} label={rider.name} variant="round" />
-            </span>
-          )}
+          <span className="grow-right">
+            <CallLink phone={rider.phone} label={rider.name} variant="round" />
+          </span>
         </div>
       )}
+      {order.dispatch !== 'pool' && (order.status === 'assigned' || order.status === 'picked_up') && (
+        <div className="m-actions">
+          {!riderHasApp && <CallLink phone={order.customerPhone} label="Call" />}
+          <button
+            className={riderHasApp ? 'text-btn' : 'btn btn-primary grow'}
+            onClick={() => {
+              const next = order.status === 'assigned' ? 'picked_up' : 'delivered'
+              store.setStatus(order.id, next)
+              toast(next === 'picked_up' ? 'On the way. The customer can see it' : 'Delivered. Asante!', next === 'picked_up' ? 'bike' : 'check')
+            }}
+          >
+            {order.status === 'assigned'
+              ? riderHasApp
+                ? `Mark picked up for ${rider.name}`
+                : rider
+                  ? `${rider.name} has left with it`
+                  : "I'm on my way"
+              : riderHasApp
+                ? `Mark delivered for ${rider.name}`
+                : order.payment === 'cash'
+                  ? `Delivered, ${ksh(orderTotal(order))} received`
+                  : 'Delivered'}
+          </button>
+        </div>
+      )}
+      {!isNew && (
+        <div className="m-cancel">
+          <button className="text-btn danger" onClick={() => setCancelOpen(true)}>
+            Cancel this order
+          </button>
+        </div>
+      )}
+      <Sheet open={cancelOpen} onClose={() => setCancelOpen(false)} title="Cancel this order?">
+        <p className="sheet-text">{order.customerName} will see it was cancelled. Call them first if you can.</p>
+        <div className="sheet-actions">
+          <button className="btn btn-soft" onClick={() => setCancelOpen(false)}>
+            Keep order
+          </button>
+          <button
+            className="btn btn-danger"
+            onClick={() => {
+              setCancelOpen(false)
+              store.setStatus(order.id, 'cancelled')
+              toast('Order cancelled', 'close')
+            }}
+          >
+            Yes, cancel
+          </button>
+        </div>
+      </Sheet>
     </article>
   )
 }
@@ -394,13 +530,12 @@ function DoneRow({ order }: { order: Order }) {
 
 const EMOJIS = ['🥬', '🍅', '🧅', '🥕', '🥔', '🥑', '🍌', '🥭', '🍊', '🥩', '🍗', '🥛', '🍞', '🥚', '🌽', '🍚', '🧼', '🔥', '💧', '🔨', '💡', '🔌', '🧱', '📦']
 
-function ItemsTab({ shop }: { shop: Shop }) {
+function ItemsTab({ shop, addOpen, setAddOpen }: { shop: Shop; addOpen: boolean; setAddOpen: (v: boolean) => void }) {
   const store = useStore()
   const toast = useToast()
   const [q, setQ] = useState('')
   const [editing, setEditing] = useState<string | null>(null)
   const [draft, setDraft] = useState('')
-  const [addOpen, setAddOpen] = useState(false)
 
   const items = store.items.filter((i) => i.shopId === shop.id)
   const shown = items.filter((i) => i.name.toLowerCase().includes(q.toLowerCase()))
@@ -428,7 +563,7 @@ function ItemsTab({ shop }: { shop: Shop }) {
         </button>
       </div>
       <p className="hint-line">
-        {items.length} items · {outCount > 0 ? <b className="warn">{outCount} sold out</b> : 'all in stock'} · Tap a price to change it
+        {items.length} {items.length === 1 ? 'item' : 'items'} · {outCount > 0 ? <b className="warn">{outCount} sold out</b> : 'all in stock'} · Tap a price to change it
       </p>
 
       {sections.map((sec) => (
@@ -475,7 +610,12 @@ function ItemsTab({ shop }: { shop: Shop }) {
           </div>
         </section>
       ))}
-      {shown.length === 0 && <Empty icon="box" title="No items match" />}
+      {shown.length === 0 &&
+        (items.length === 0 ? (
+          <Empty icon="box" title="Nothing here yet" text="Add what you sell, with a price. Customers see it as soon as your shop is open." />
+        ) : (
+          <Empty icon="box" title="No items match" />
+        ))}
 
       <AddItemSheet open={addOpen} onClose={() => setAddOpen(false)} shop={shop} sections={[...new Set(items.map((i) => i.section))]} />
     </div>
@@ -490,6 +630,8 @@ function AddItemSheet({ open, onClose, shop, sections }: { open: boolean; onClos
   const [unit, setUnit] = useState('piece')
   const [section, setSection] = useState(sections[0] ?? 'Other')
   const [emoji, setEmoji] = useState(CATEGORIES[shop.category].emoji)
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
   const ok = name.trim().length > 1 && Number(price) > 0 && unit.trim()
 
   return (
@@ -529,18 +671,27 @@ function AddItemSheet({ open, onClose, shop, sections }: { open: boolean; onClos
             ))}
           </div>
         </div>
+        {error && <p className="error">{error}</p>}
         <button
           className="btn btn-primary btn-block"
-          disabled={!ok}
-          onClick={() => {
-            store.addItem({ shopId: shop.id, name: name.trim(), price: Number(price), unit: unit.trim(), section, emoji })
-            toast(`${name.trim()} added`)
-            setName('')
-            setPrice('')
-            onClose()
+          disabled={!ok || busy}
+          onClick={async () => {
+            setBusy(true)
+            setError('')
+            try {
+              await store.addItem({ shopId: shop.id, name: name.trim(), price: Number(price), unit: unit.trim(), section, emoji })
+              toast(`${name.trim()} added`)
+              setName('')
+              setPrice('')
+              onClose()
+            } catch (e) {
+              setError((e as Error).message)
+            } finally {
+              setBusy(false)
+            }
           }}
         >
-          Add item
+          {busy ? 'Saving…' : 'Add item'}
         </button>
       </div>
     </Sheet>
@@ -552,7 +703,19 @@ function AddItemSheet({ open, onClose, shop, sections }: { open: boolean; onClos
 function RidersTab({ shop }: { shop: Shop }) {
   const store = useStore()
   const toast = useToast()
-  const riders = store.riders.filter((r) => r.shopId === shop.id)
+  const real = store.mode === 'real'
+  const riders = store.riders.filter((r) => r.shopId === shop.id && !r.removed)
+  const [invite, setInvite] = useState<{ name: string; phone: string; code: string } | null>(null)
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  const showCode = async (r: { id: string; name: string; phone: string }) => {
+    try {
+      const code = await store.riderCode(r.id)
+      if (code) setInvite({ name: r.name, phone: r.phone, code })
+    } catch (e) {
+      toast((e as Error).message, 'bell')
+    }
+  }
   const [addOpen, setAddOpen] = useState(false)
   const [name, setName] = useState('')
   const [phone, setPhone] = useState('')
@@ -586,7 +749,13 @@ function RidersTab({ shop }: { shop: Shop }) {
               <small>
                 <span className="plate">{r.plate || 'No plate'}</span> · {r.online ? (onJob(r.id) ? 'On a delivery' : 'Online') : 'Offline'}
               </small>
-              <small>{tripsToday(r.id)} deliveries today</small>
+              {real && !r.joined ? (
+                <button className="text-btn" onClick={() => void showCode(r)}>
+                  Not joined yet · get code
+                </button>
+              ) : (
+                <small>{tripsToday(r.id)} deliveries today</small>
+              )}
             </div>
             <CallLink phone={r.phone} label={`Call ${r.name}`} variant="round" />
             <button className="round-btn" onClick={() => setRemoveId(r.id)} aria-label={`Remove ${r.name}`}>
@@ -594,7 +763,7 @@ function RidersTab({ shop }: { shop: Shop }) {
             </button>
           </div>
         ))}
-        {riders.length === 0 && <Empty icon="bike" title="No riders yet" text="Add the boda guy you trust. He'll get your orders on his phone." />}
+        {riders.length === 0 && <Empty icon="bike" title="No riders yet" text="Add the boda rider you trust, or bring orders yourself." />}
       </div>
 
       <div className="pad">
@@ -618,22 +787,58 @@ function RidersTab({ shop }: { shop: Shop }) {
             <span>Number plate (optional)</span>
             <input value={plate} onChange={(e) => setPlate(e.target.value.toUpperCase())} placeholder="KMEX 123A" />
           </label>
-          <p className="hint-text">In the real app, the rider gets an SMS invite to join {shop.name}.</p>
+          <p className="hint-text">
+            {real ? 'You get a code to send them. They type it in on their own phone.' : 'On the real side, the rider joins with a code from the shop.'}
+          </p>
+          {error && <p className="error">{error}</p>}
           <button
             className="btn btn-primary btn-block"
-            disabled={!okNew}
-            onClick={() => {
-              store.addRider({ shopId: shop.id, name: name.trim(), phone: phone.replace(/\s/g, ''), plate: plate.trim() })
-              toast(`${name.trim()} added to your riders`, 'bike')
-              setName('')
-              setPhone('')
-              setPlate('')
-              setAddOpen(false)
+            disabled={!okNew || busy}
+            onClick={async () => {
+              setBusy(true)
+              setError('')
+              const who = { name: name.trim(), phone: phone.replace(/\s/g, '') }
+              try {
+                const code = await store.addRider({ shopId: shop.id, ...who, plate: plate.trim() })
+                toast(`${who.name} added to your riders`, 'bike')
+                setName('')
+                setPhone('')
+                setPlate('')
+                setAddOpen(false)
+                if (code) setInvite({ ...who, code })
+              } catch (e) {
+                setError((e as Error).message)
+              } finally {
+                setBusy(false)
+              }
             }}
           >
-            Add rider
+            {busy ? 'Adding…' : 'Add rider'}
           </button>
         </div>
+      </Sheet>
+
+      <Sheet open={!!invite} onClose={() => setInvite(null)} title={`Code for ${invite?.name ?? ''}`}>
+        {invite && (
+          <div className="form">
+            <p className="join-code" aria-label="Join code">
+              {invite.code.slice(0, 4)}-{invite.code.slice(4)}
+            </p>
+            <p className="sheet-text">
+              {invite.name} opens Jirani, creates an account, taps <b>I'm a boda rider</b> and types this code. It works once, for 7 days.
+            </p>
+            <a
+              className="btn btn-primary btn-block"
+              href={`https://wa.me/254${invite.phone.replace(/^\+?254|^0/, '')}?text=${encodeURIComponent(
+                `Habari ${invite.name}! Join ${shop.name} on Jirani: open jirani.gladtobuild.tech, create an account, tap "I'm a boda rider" and type this code: ${invite.code.slice(0, 4)}-${invite.code.slice(4)}`,
+              )}`}
+              target="_blank"
+              rel="noreferrer"
+            >
+              <Icon name="message" size={18} /> Send on WhatsApp
+            </a>
+          </div>
+        )}
       </Sheet>
 
       <Sheet open={!!removing} onClose={() => setRemoveId(null)} title={`Remove ${removing?.name ?? ''}?`}>
@@ -645,10 +850,7 @@ function RidersTab({ shop }: { shop: Shop }) {
           <button
             className="btn btn-danger"
             onClick={() => {
-              if (removing) {
-                store.removeRider(removing.id)
-                toast(`${removing.name} removed`, 'trash')
-              }
+              if (removing) void store.removeRider(removing.id)
               setRemoveId(null)
             }}
           >

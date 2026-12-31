@@ -2,20 +2,20 @@ import { useEffect, useState } from 'react'
 import * as live from '../lib/live'
 import { useStore, validPhone } from '../store'
 import { Icon } from './Icon'
-import { Sheet, useToast } from './kit'
+import type { IconName } from './Icon'
+import { AppBar, Empty, Sheet, useToast } from './kit'
 
 const validEmail = (e: string) => /^[^@\s]+@[^@\s]+\.[^@\s]{2,}$/.test(e.trim())
 
 /**
- * Sign in to place real orders (saved in the database and seen live by the shop and its
- * rider). Two ways: email and password, or a phone number with a code sent by SMS.
- * Shop owners and riders use the phone number their shop or rider profile was registered with.
+ * One account for everything: ordering, running a shop, riding. Two ways in: email and
+ * password, or a phone number with a code sent by SMS (once SMS is switched on).
  */
-export function SignInSheet({ open, onClose }: { open: boolean; onClose: () => void }) {
+export function SignInSheet({ open, onClose, start = 'in' }: { open: boolean; onClose: () => void; start?: 'in' | 'up' }) {
   const store = useStore()
   const toast = useToast()
   const [way, setWay] = useState<'email' | 'phone'>('email')
-  const [mode, setMode] = useState<'in' | 'up'>('in')
+  const [mode, setMode] = useState<'in' | 'up'>(start)
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [phone, setPhone] = useState(store.profile.phone)
@@ -43,7 +43,7 @@ export function SignInSheet({ open, onClose }: { open: boolean; onClose: () => v
     }
   }
   const done = () => {
-    toast('Signed in. Your orders are now real', 'check')
+    toast('Signed in', 'check')
     close()
   }
   const emailGo = () =>
@@ -97,7 +97,7 @@ export function SignInSheet({ open, onClose }: { open: boolean; onClose: () => v
           }}
         >
           <p className="sheet-text">
-            {mode === 'in' ? 'After you sign in, orders go to the real shop and its rider.' : 'One account for ordering. It takes a few seconds.'}
+            One account to order, run your shop or ride.{mode === 'up' ? ' It takes a few seconds.' : ''}
           </p>
           <label className="field">
             <span>Email</span>
@@ -140,7 +140,7 @@ export function SignInSheet({ open, onClose }: { open: boolean; onClose: () => v
         </form>
       ) : (
         <div className="form">
-          <p className="sheet-text">We'll send a 6-digit code by SMS. Shop owners and riders sign in this way.</p>
+          <p className="sheet-text">We'll send a 6-digit code by SMS.</p>
           <label className="field">
             <span>Phone number</span>
             <input value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="07XX XXX XXX" inputMode="tel" autoComplete="tel" />
@@ -165,7 +165,7 @@ export function SignInSheet({ open, onClose }: { open: boolean; onClose: () => v
   )
 }
 
-/** One row for menus: "Sign in for real orders", or who is signed in with a sign-out button. */
+/** One row for menus: sign in, or who is signed in with a sign-out button. */
 export function SignInRow() {
   const store = useStore()
   const toast = useToast()
@@ -175,13 +175,13 @@ export function SignInRow() {
       <button
         onClick={async () => {
           await store.signOut()
-          toast('Signed out. Back to the demo', 'logout')
+          toast('Signed out', 'logout')
         }}
       >
         <Icon name="shield" />
         <span className="grow">
           Signed in · {store.user.phone || store.user.email}
-          <small>Real orders from the database · tap to sign out</small>
+          <small>Tap to sign out</small>
         </span>
         <Icon name="logout" size={18} />
       </button>
@@ -192,12 +192,62 @@ export function SignInRow() {
         <Icon name="phone" />
         <span className="grow">
           Sign in or create an account
-          <small>For real orders. Without it you see the demo</small>
+          <small>To order, run your shop or ride</small>
         </span>
         <Icon name="chevronRight" size={18} />
       </button>
       <SignInSheet open={open} onClose={() => setOpen(false)} />
     </>
+  )
+}
+
+/** Full-screen "sign in first" for the shop and rider sides. */
+export function SignInGate({ title, text, icon, hero = '', onBack, bar }: { title: string; text: string; icon: IconName; hero?: string; onBack: () => void; bar: string }) {
+  const [open, setOpen] = useState<'in' | 'up' | null>(null)
+  return (
+    <div className="page login">
+      <AppBar title={bar} onBack={onBack} />
+      <div className={`login-hero ${hero}`}>
+        <div className="login-icon">
+          <Icon name={icon} size={30} />
+        </div>
+        <h2>{title}</h2>
+        <p>{text}</p>
+      </div>
+      <div className="pad gate-actions">
+        <button className="btn btn-primary btn-block btn-lg" onClick={() => setOpen('up')}>
+          Create an account
+        </button>
+        <button className="btn btn-soft btn-block btn-lg" onClick={() => setOpen('in')}>
+          I already have one: sign in
+        </button>
+      </div>
+      {open && <SignInSheet key={open} open start={open} onClose={() => setOpen(null)} />}
+    </div>
+  )
+}
+
+/** Real side while shops load, or when there is no connection. */
+export function Waiting() {
+  const store = useStore()
+  if (!store.offline)
+    return (
+      <div className="empty" role="status">
+        <span className="spinner big" />
+        <p>Loading…</p>
+      </div>
+    )
+  return (
+    <Empty
+      icon="refresh"
+      title="No connection"
+      text="We could not reach Jirani. Check your internet and try again."
+      action={
+        <button className="btn btn-primary" onClick={store.retry}>
+          Try again
+        </button>
+      }
+    />
   )
 }
 

@@ -182,3 +182,7 @@
 .np-dmap.big { height: 62dvh; }
 .np-expand { position: absolute; left: 10px; top: 10px; z-index: 4; display: inline-flex; align-items: center; gap: 6px; padding: 8px 12px; border-radius: 999px; background: var(--surface); color: var(--ink); font-weight: 700; font-size: 0.8rem; box-shadow: var(--shadow-lg); }
 .np-dcard { position: relative; }
+
+/* The demo strip takes the top 38px of the full-screen map. */
+.np-demo .np-app { height: calc(100dvh - var(--demo-h)); }
+.np-demo .np-search-head { top: 0; }

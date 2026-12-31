@@ -20,9 +20,8 @@ unknown developer; that is normal for a test file.
 
 ## What works today
 
-Right now the app is the **demo** (data on the phone, simulated M-Pesa), in an app shell.
-As the real backend lands (sign-in, shared orders, M-Pesa), the same app picks it up:
-no new install method needed.
+The same as the website: real shops and cash orders, plus the demo behind the Demo button.
+The screens are packed inside the app, so testers need the **new file** after a change like this one.
 
 ## Automatic test on a virtual Android phone
 
