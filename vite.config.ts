@@ -10,7 +10,7 @@ export default defineConfig({
   base: './',
   build: {
     // Older Android phones: many in Kenya run a web engine that is years old.
-    target: ['chrome80', 'safari14'],
+    target: ['chrome70', 'safari13'],
     // The map engine (MapLibre) is one ~1 MB chunk, loaded only when a map is shown.
     chunkSizeWarningLimit: 1200,
     rollupOptions: { input: { main: page('./index.html'), nipeleke: page('./nipeleke.html') } },

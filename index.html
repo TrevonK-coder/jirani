@@ -17,6 +17,26 @@
     <meta name="theme-color" content="#0f7b4a" />
     <meta name="description" content="Jirani – order from your neighbourhood mama mboga, hardware and duka, delivered by their own boda." />
     <title>Jirani</title>
+    <script>
+      // If the app cannot start, say so in plain words instead of leaving a blank screen.
+      window.addEventListener('error', function (e) {
+        var root = document.getElementById('root')
+        if (!root || root.firstChild) return
+        var file = e.target && e.target.src
+        if (!file && !e.message) return
+        var box = document.createElement('div')
+        box.style.cssText = 'padding:96px 32px;text-align:center;font:16px/1.5 system-ui,sans-serif;color:#1b1f1d'
+        box.innerHTML = file
+          ? '<h1 style="font-size:22px;margin:0 0 8px">Jirani did not load</h1><p>Check your data or Wi-Fi, then try again.</p>'
+          : '<h1 style="font-size:22px;margin:0 0 8px">Jirani cannot open yet</h1><p>In the Play Store, update <b>Android System WebView</b> and <b>Chrome</b>, then try again.</p>'
+        var again = document.createElement('button')
+        again.textContent = 'Try again'
+        again.style.cssText = 'margin-top:16px;border:0;border-radius:999px;padding:14px 32px;font:700 16px system-ui,sans-serif;background:#0b7a47;color:#fff'
+        again.onclick = function () { location.reload() }
+        box.appendChild(again)
+        root.appendChild(box)
+      }, true)
+    </script>
     <meta name="claude:search" content="Jirani is a polished mobile delivery app for neighbourhood shops like vegetable stalls, butcheries, gas points and hardware stores, in the style of grocery delivery apps. Customers browse shops, fill a basket, check out with cash and follow the order on a live map; shops accept orders and send their own motorbike riders, who mark deliveries done. Green and sunny yellow screens with a customer, shop and rider mode." />
   </head>
   <body>
