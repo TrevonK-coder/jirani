@@ -5,6 +5,9 @@ import App from './App'
 import { ModeProvider } from './mode'
 import { ToastProvider } from './ui/kit'
 import { NoticeToasts } from './ui/SignIn'
+import { keepUpdated } from './lib/update'
+
+keepUpdated()
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
