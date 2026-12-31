@@ -1,0 +1,1 @@
+STOPPED: locator.waitFor: Error: strict mode violation: getByText('Till 00000') resolved to 2 elements:     1) <small>Pioneer · Till 00000</small> aka getByText('Pioneer · Till')     2) <div class="toast">…</div> aka getByText('Customers now pay till')
