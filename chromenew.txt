@@ -1,0 +1,7 @@
+engine: Chrome/159.0.0.0
+welcome: 🍅🥬🧅🥑 | J | Jirani | Your neighbourhood shops, at your gate. | Order from the mama mboga, duka and hardware you already know. Their own rider brings it. | Order to my 
+sign-up: Your shop | Sell to your whole estate | Create an account, set up your shop, and accept orders on your phone. | Create an account | I already have one: sign in | Create y
+demo home: DEMO Made-up shops. Nothing here is real. | Leave demo | Deliver to | Elgon View | Good morning | Search sukuma, gas, cement… | ✨ | All | 🥬 | Mama mboga | 🥩 | Butchery 
+add buttons: 18
+checkout: DEMO Made-up shops. Nothing here is real. | Leave demo | Checkout | Mama Wanjiku's Mboga | Delivery address | 🥬 | 🏠 | Elgon View | Add a landmark for the rider | Change
+map drawn: true map failed note: false
