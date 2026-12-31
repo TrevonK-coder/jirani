@@ -1,0 +1,22 @@
+name: Till pictures (temporary, never merge)
+on: { push: { branches: [till-look] } }
+permissions: { contents: write }
+jobs:
+  look:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 6
+    env: { PGHOST: localhost, PGUSER: postgres, PGPASSWORD: postgres, VITE_SUPABASE_URL: 'http://127.0.0.1:5599' }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 24 }
+      - run: npm ci --ignore-scripts && npm i --no-save --ignore-scripts pg playwright-core && npx vite build
+      - run: |
+          sudo systemctl start postgresql
+          sudo -u postgres psql -c "alter user postgres password 'postgres'"
+          (npx vite preview --host 127.0.0.1 --port 4173 >/dev/null 2>&1 &)
+          sleep 3; node e2e/till-look.mjs
+      - if: always()
+        run: |
+          git config user.name shots && git config user.email shots@localhost
+          git add -f e2e/shots && git commit -qm "pictures" && git push -q
