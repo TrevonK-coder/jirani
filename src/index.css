@@ -553,6 +553,8 @@ b { font-weight: 700; }
 .pack-list label.checked .grow { text-decoration: line-through; color: var(--muted); }
 .pack-list input:focus-visible + .check-box { outline: 3px solid color-mix(in srgb, var(--brand) 55%, transparent); }
 .m-actions { display: flex; gap: 8px; margin-top: 14px; flex-wrap: wrap; }
+/* On a small phone the main button moves to its own line instead of having its words cut off. */
+.m-actions .btn.grow, .job-actions .btn.grow { flex: 1 0 auto; }
 .assign { margin-top: 14px; padding-top: 14px; border-top: 1px dashed var(--line); }
 .rider-chips { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
 .rider-chip { display: inline-flex; align-items: center; gap: 8px; padding: 6px 12px 6px 6px; border-radius: 999px; border: 1.5px solid var(--line); font-weight: 700; transition: all 0.15s; }
@@ -675,7 +677,7 @@ b { font-weight: 700; }
 .collect b { display: block; }
 .collect.cash { background: var(--sun-soft); }
 .collect.cash > svg { color: var(--amber); }
-.job-actions { display: flex; gap: 10px; margin-top: 14px; }
+.job-actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 14px; }
 
 /* ==========================================================================
    Real maps (MapLibre + OpenStreetMap)
@@ -796,7 +798,7 @@ b { font-weight: 700; }
 .demo-bar button { flex: none; padding: 5px 11px; border-radius: 999px; background: #2b1d00; color: #fff; font-weight: 700; }
 .is-demo .appbar:not(.appbar-clear), .is-demo .search-top, .is-demo .m-head, .is-demo .float-bar, .has-bar .appbar:not(.appbar-clear), .has-bar .search-top, .has-bar .m-head, .has-bar .float-bar { top: var(--demo-h); }
 .is-demo .section-tabs, .has-bar .section-tabs { top: calc(64px + var(--demo-h)); }
-.is-demo .toasts { top: calc(14px + var(--demo-h)); }
+.is-demo .toasts, .has-bar .toasts { top: calc(14px + var(--demo-h)); }
 .offline-bar { background: #3a2a10; color: #ffe9c4; }
 .offline-bar button { background: #ffd166; color: #2b1d00; }
 .gate-actions { display: flex; flex-direction: column; gap: 10px; margin-top: 18px; }

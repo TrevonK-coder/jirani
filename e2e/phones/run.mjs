@@ -175,7 +175,7 @@ try {
   await m.tap('Order to my door')
   await m.tap('Orders')
   await sleep(200)
-  check("the merchant's own order list has only their own order", (m.text().match(/items · KSh/g) ?? []).length === 1, m.text().slice(0, 300))
+  check("the merchant's own order list has only their own order", (m.text().match(/items? · KSh/g) ?? []).length === 1, m.text().slice(0, 300))
 
   // ---------- 3. Cancel ----------
   await c.tap('Orders').catch(() => {})

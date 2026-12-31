@@ -1,6 +1,6 @@
 import { useMemo, useRef, useState } from 'react'
 import { streetOnly } from '../../geo'
-import { clock, freeShopRiders, isActive, itemCount, ksh, orderTotal, paymentLabel, rankPool, statusLabel, subtotal, timeAgo, useStore, validPhone } from '../../store'
+import { clock, freeShopRiders, isActive, itemsLabel, ksh, orderTotal, paymentLabel, rankPool, statusLabel, subtotal, timeAgo, useStore, validPhone } from '../../store'
 import type { Item, Order, OrderStatus, Shop } from '../../types'
 import { Icon } from '../../ui/Icon'
 import type { IconName } from '../../ui/Icon'
@@ -313,7 +313,7 @@ function MerchantOrder({ order, onAccepted }: { order: Order; onAccepted: () => 
             <b>{order.customerName}</b>
           </div>
           <small>
-            {order.id} · {timeAgo(order.createdAt)} · {itemCount(order.lines)} items
+            {order.id} · {timeAgo(order.createdAt)} · {itemsLabel(order.lines)}
           </small>
         </div>
         <div className="m-total">
@@ -532,7 +532,7 @@ function DoneRow({ order }: { order: Order }) {
       <div className="grow">
         <b>{order.customerName}</b>
         <small>
-          {order.id} · {itemCount(order.lines)} items · {clock(order.updatedAt)}
+          {order.id} · {itemsLabel(order.lines)} · {clock(order.updatedAt)}
         </small>
       </div>
       <div className="m-total">

@@ -514,6 +514,9 @@ export const subtotal = (lines: OrderLine[]) => lines.reduce((sum, l) => sum + l
 export const orderTotal = (o: Pick<Order, 'lines' | 'deliveryFee' | 'tip'>) => subtotal(o.lines) + o.deliveryFee + (o.tip || 0)
 export const itemCount = (lines: OrderLine[]) => lines.reduce((n, l) => n + l.qty, 0)
 
+/** '1 item', '3 items' */
+export const itemsLabel = (lines: OrderLine[]) => `${itemCount(lines)} ${itemCount(lines) === 1 ? 'item' : 'items'}`
+
 export const ksh = (n: number) => `KSh ${n.toLocaleString(MARKET.locale)}`
 /** Format an amount stored in cents. */
 export const kshMinor = (minor: number) => ksh(minor / MARKET.minorUnits)
