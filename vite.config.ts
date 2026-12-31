@@ -9,6 +9,8 @@ const page = (p: string) => fileURLToPath(new URL(p, import.meta.url))
 export default defineConfig({
   base: './',
   build: {
+    // Older Android phones: many in Kenya run a web engine from 2021 or before.
+    target: ['chrome87', 'safari14'],
     // The map engine (MapLibre) is one ~1 MB chunk, loaded only when a map is shown.
     chunkSizeWarningLimit: 1200,
     rollupOptions: { input: { main: page('./index.html'), nipeleke: page('./nipeleke.html') } },

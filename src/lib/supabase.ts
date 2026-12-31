@@ -7,7 +7,31 @@ import type { Item, Shop } from '../types'
 const URL = import.meta.env.VITE_SUPABASE_URL ?? 'https://kupjwgpyhmosujuugsoj.supabase.co'
 const KEY = import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY ?? 'sb_publishable_w6GW_ckeKkgOBKtWfIasFA_6SydNmR5'
 
-export const supabase = createClient(URL, KEY)
+/** Weak internet can leave a request hanging for minutes. Give up after 20 seconds, so people can try again. */
+const LIMIT_MS = 20_000
+const patientFetch: typeof fetch = (input, init) => {
+  const stop = new AbortController()
+  const t = setTimeout(() => stop.abort(), LIMIT_MS)
+  const outer = init?.signal
+  if (outer?.aborted) stop.abort()
+  else outer?.addEventListener('abort', () => stop.abort(), { once: true })
+  return fetch(input, { ...init, signal: stop.signal }).finally(() => clearTimeout(t))
+}
+
+export const supabase = createClient(URL, KEY, { global: { fetch: patientFetch } })
+
+/** Forgets the sign-in on this phone, even with no internet to tell the server. */
+export async function signOutHere() {
+  // 'local': other phones signed in to the same account stay signed in.
+  const { error } = await supabase.auth.signOut({ scope: 'local' })
+  if (!error) return
+  const key = `sb-${new globalThis.URL(URL).hostname.split('.')[0]}-auth-token`
+  try {
+    localStorage.removeItem(key)
+  } catch {
+    /* storage blocked: nothing was saved either */
+  }
+}
 
 interface ShopRow {
   id: string

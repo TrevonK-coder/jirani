@@ -20,6 +20,8 @@ const noBasket: Basket = { shopId: null, qty: {} }
 interface Saved {
   basket: Basket
   profile: CustomerProfile
+  /** Key of a checkout that got no answer: it may have gone through. Looked up before trying again. */
+  unsure?: string
 }
 
 function load(): Saved {
@@ -35,6 +37,9 @@ function load(): Saved {
   }
   return { basket: noBasket, profile: emptyProfile }
 }
+
+const sameBasket = (b: Basket, o: Order) =>
+  b.shopId === o.shopId && Object.keys(b.qty).length === o.lines.length && o.lines.every((l) => b.qty[l.itemId] === l.qty)
 
 interface Account {
   forUser: string // whose data this is, so one person's orders never show under another's sign-in
@@ -74,11 +79,17 @@ export function RealStoreProvider({ children }: { children: ReactNode }) {
 
   const userRef = useRef<LiveUser | null>(null)
   userRef.current = user
+  const asked = useRef(0)
+  const shown = useRef(0)
   const loadAccount = useCallback(async () => {
     const id = userRef.current?.id
     if (!id) return
+    const n = ++asked.current
     try {
       const [orders, riders, staffShops, fees] = await Promise.all([live.fetchOrders(), live.fetchRiders(), live.fetchStaffShops(), live.fetchFees()])
+      // On slow internet an older answer can arrive last: never let it replace a newer one.
+      if (n < shown.current) return
+      shown.current = n
       if (userRef.current?.id === id) setAccount({ forUser: id, orders, riders, staffShops, fees })
       setOffline(false)
     } catch {
@@ -139,10 +150,13 @@ export function RealStoreProvider({ children }: { children: ReactNode }) {
     const every = setInterval(look, 30000)
     document.addEventListener('visibilitychange', look)
     window.addEventListener('online', look)
+    const lost = () => setOffline(true)
+    window.addEventListener('offline', lost)
     return () => {
       clearInterval(every)
       document.removeEventListener('visibilitychange', look)
       window.removeEventListener('online', look)
+      window.removeEventListener('offline', lost)
     }
   }, [refresh])
 
@@ -155,6 +169,18 @@ export function RealStoreProvider({ children }: { children: ReactNode }) {
   const now = useRef({ saved, items, shops, mine })
   now.current = { saved, items, shops, mine }
 
+  // A checkout that got no answer did reach the shop after all: say so, and empty that basket.
+  const placing = useRef(false)
+  useEffect(() => {
+    const first = saved.unsure && !placing.current && mine?.orders.find((o) => o.idempotencyKey === saved.unsure && o.customerId === user?.id)
+    if (!first) return
+    setSaved((s) => ({ ...s, unsure: undefined, basket: sameBasket(s.basket, first) ? noBasket : s.basket }))
+    setNotice(`Your order did go through: ${first.id}. See it in Orders`)
+  }, [saved.unsure, mine, user])
+
+  const moves = useRef<Promise<unknown>>(Promise.resolve())
+  const waitingMoves = useRef(0)
+
   const store = useMemo<Store>(() => {
     const orders = mine?.orders ?? []
     const riders = mine?.riders ?? []
@@ -163,25 +189,43 @@ export function RealStoreProvider({ children }: { children: ReactNode }) {
     const accountReady = sessionKnown && (!user || (!!mine && !!catalogue))
 
     /** Do it, then reload; if the database says no, say why and show what is really there. */
-    const run = async (job: () => Promise<unknown>) => {
+    const run = async (job: () => Promise<unknown>, after: () => Promise<unknown> = refresh) => {
       try {
         await job()
         return true
       } catch (e) {
         setNotice(live.plain((e as Error).message))
+        if (live.noAnswer((e as Error).message)) setOffline(true)
         return false
       } finally {
-        await refresh()
+        await after()
       }
     }
-    const move = (id: string, status: OrderStatus, riderId?: string) => {
+    /** Moves an order along. The screen changes at once; true only when the database said yes. */
+    const move = (id: string, status: OrderStatus, riderId?: string): Promise<boolean> => {
       const o = now.current.mine?.orders.find((x) => x.id === id)
-      if (!o?.dbId) return
+      if (!o?.dbId) return Promise.resolve(false)
+      const dbId = o.dbId
       const at = Date.now()
       const patch: Partial<Order> = { status, times: { ...o.times, [status]: at }, updatedAt: at }
       if (status === 'assigned') Object.assign(patch, { riderId, dispatch: 'shop' })
-      setAccount((a) => a && { ...a, orders: a.orders.map((x) => (x.id === id ? { ...x, ...patch } : x)) })
-      void run(() => live.setStatus(o.dbId!, status, riderId))
+      const put = (next: Order) => setAccount((a) => a && { ...a, orders: a.orders.map((x) => (x.id === id ? next : x)) })
+      put({ ...o, ...patch })
+      // One at a time, in the order they were tapped: on slow internet "I'll bring it" must not overtake "Accept".
+      waitingMoves.current++
+      const job = moves.current.then(async () => {
+        const ok = await run(
+          () => live.setStatus(dbId, status, riderId),
+          async () => {
+            waitingMoves.current--
+          },
+        )
+        if (!ok) put(o) // back to how it was
+        if (!waitingMoves.current || !ok) await refresh()
+        return ok
+      })
+      moves.current = job
+      return job
     }
     const basketLines = (): OrderLine[] => {
       const { basket } = now.current.saved
@@ -222,12 +266,14 @@ export function RealStoreProvider({ children }: { children: ReactNode }) {
         await live.signOut()
         setUser(null)
         setAccount(null)
+        // The next person on this phone must not order with this person's name, number and address.
+        setSaved({ basket: noBasket, profile: emptyProfile })
       },
 
       setQty: (shopId, itemId, qty) =>
         setSaved((s) => {
           // One basket = one shop = one rider trip.
-          const next = { ...(s.basket.shopId === shopId ? s.basket.qty : {}), [itemId]: Math.max(0, qty) }
+          const next = { ...(s.basket.shopId === shopId ? s.basket.qty : {}), [itemId]: Math.min(99, Math.max(0, qty)) }
           if (next[itemId] === 0) delete next[itemId]
           return { ...s, basket: { shopId: Object.keys(next).length ? shopId : null, qty: next } }
         }),
@@ -239,24 +285,48 @@ export function RealStoreProvider({ children }: { children: ReactNode }) {
         const lines = basketLines()
         if (!user) throw new Error('Sign in first')
         if (!shopId || lines.length === 0) throw new Error('Your basket is empty')
-        const created = await live.placeOrder({
-          shopId,
-          lines,
-          payment: 'cash', // until the real M-Pesa prompt is connected
-          idempotencyKey: o.idempotencyKey,
-          name: o.customer.name,
-          phone: o.customer.phone,
-          estate: o.customer.estate,
-          landmark: o.customer.landmark,
-          pin: o.pin ?? o.customer.pin ?? estatePoint(o.customer.estate),
-          place: o.customer.place,
-          tip: o.tip,
-          note: o.note,
-        })
-        void live.saveName(user.id, o.customer.name)
-        setAccount((a) => a && { ...a, orders: [created, ...a.orders.filter((x) => x.id !== created.id)] })
-        setSaved({ profile: o.customer, basket: noBasket })
-        return created
+        placing.current = true
+        try {
+          const finish = async (order: Order) => {
+            setAccount((a) => a && { ...a, orders: [order, ...a.orders.filter((x) => x.id !== order.id)] })
+            setSaved({ profile: o.customer, basket: noBasket })
+            if (!now.current.mine) await loadAccount() // just signed in: have the order ready for the next screen
+            return order
+          }
+          // An earlier try got no answer. If it did reach the shop, that is the order: never make a second one.
+          let unsure = now.current.saved.unsure
+          if (unsure) {
+            const first = await live.findOrder(unsure)
+            if (first && sameBasket(now.current.saved.basket, first)) return await finish(first)
+            if (first) unsure = undefined // that one is done; this is another order
+          }
+          const idempotencyKey = unsure ?? o.idempotencyKey
+          setSaved((s) => ({ ...s, unsure: idempotencyKey }))
+          const created = await live
+            .placeOrder({
+            shopId,
+            lines,
+            payment: 'cash', // until the real M-Pesa prompt is connected
+            idempotencyKey,
+            name: o.customer.name.slice(0, 80),
+            phone: o.customer.phone,
+            estate: o.customer.estate,
+            landmark: o.customer.landmark,
+            pin: o.pin ?? o.customer.pin ?? estatePoint(o.customer.estate),
+            place: o.customer.place,
+            tip: o.tip,
+            note: o.note,
+            })
+            .catch((e: Error) => {
+              // A clear "no" from the database: this key is finished. No answer: keep it.
+              if (!live.noAnswer(e.message)) setSaved((s) => ({ ...s, unsure: undefined }))
+              throw e
+            })
+          void live.saveName(user.id, o.customer.name)
+          return await finish(created)
+        } finally {
+          placing.current = false
+        }
       },
 
       setStatus: (id, status) => move(id, status),
@@ -278,7 +348,12 @@ export function RealStoreProvider({ children }: { children: ReactNode }) {
         const it = now.current.items.find((x) => x.id === itemId)
         if (it) void run(() => live.updateItem(itemId, { inStock: !it.inStock }))
       },
-      setPrice: (itemId, price) => void run(() => live.updateItem(itemId, { price })),
+      setPrice: (itemId, price) => run(() => live.updateItem(itemId, { price })),
+      updateItem: async (itemId, d) => {
+        await live.updateItem(itemId, d)
+        await refresh()
+      },
+      removeItem: (itemId) => run(() => live.removeItem(itemId)),
       addItem: async (item) => {
         await live.addItem(item)
         await refresh()
@@ -311,11 +386,11 @@ export function RealStoreProvider({ children }: { children: ReactNode }) {
       },
       toggleRiderOnline: (riderId) => {
         const r = now.current.mine?.riders.find((x) => x.id === riderId)
-        if (r) void run(() => live.setRiderOnline(riderId, !r.online))
+        return r ? run(() => live.setRiderOnline(riderId, !r.online)) : Promise.resolve(false)
       },
       resetDemo: () => {},
     }
-  }, [saved, catalogue, offline, user, sessionKnown, mine, notice, clearNotice, list, shops, items, here, refresh])
+  }, [saved, catalogue, offline, user, sessionKnown, mine, notice, clearNotice, list, shops, items, here, refresh, loadAccount])
 
   return <Ctx.Provider value={store}>{children}</Ctx.Provider>
 }

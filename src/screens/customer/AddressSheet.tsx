@@ -7,21 +7,24 @@ import { Sheet, useToast } from '../../ui/kit'
 import { locateMe, PinPicker, usePlace } from '../../ui/Map'
 
 /** Delivery address: drag the real map to the gate, pick the estate, add a landmark. */
-export function AddressSheet({ open, onClose, title = 'Where should we deliver?' }: { open: boolean; onClose: () => void; title?: string }) {
+export function AddressSheet({ open, onClose, title = 'Where should we deliver?', forOrder }: { open: boolean; onClose: () => void; title?: string; forOrder?: boolean }) {
   return (
     <Sheet open={open} onClose={onClose} title={title}>
-      {open && <AddressForm onDone={onClose} />}
+      {open && <AddressForm onDone={onClose} forOrder={forOrder} />}
     </Sheet>
   )
 }
 
-function AddressForm({ onDone }: { onDone: () => void }) {
+/** `forOrder`: at checkout the rider needs a landmark, so it can't be left out or too short. */
+function AddressForm({ onDone, forOrder }: { onDone: () => void; forOrder?: boolean }) {
   const store = useStore()
   const toast = useToast()
   const p = store.profile
   const [pin, setPin] = useState<LatLng>(p.pin ?? estatePoint(p.estate))
   const [estate, setEstate] = useState(p.estate)
   const [landmark, setLandmark] = useState(p.landmark)
+  const [tried, setTried] = useState(false)
+  const short = !!forOrder && landmark.trim().length < 5
   const [msg, setMsg] = useState('')
   const [finding, setFinding] = useState(false)
   const place = usePlace(pin)
@@ -83,11 +86,14 @@ function AddressForm({ onDone }: { onDone: () => void }) {
       </div>
       <label className="field">
         <span>Landmark (what the rider looks for)</span>
-        <textarea rows={2} value={landmark} onChange={(e) => setLandmark(e.target.value)} placeholder="Blue gate next to AIC church, 3rd house on the left" />
+        <textarea rows={2} value={landmark} onChange={(e) => setLandmark(e.target.value)} placeholder="Blue gate next to AIC church, 3rd house on the left" maxLength={200} />
+        {tried && short && <small className="error">Say a little more, so the rider finds you. Like "Blue gate next to the church"</small>}
       </label>
       <button
         className="btn btn-primary btn-block"
         onClick={() => {
+          setTried(true)
+          if (short) return
           store.saveProfile({ estate, landmark: landmark.trim(), pin, place: place || undefined })
           toast('Delivery address saved', 'pin')
           onDone()

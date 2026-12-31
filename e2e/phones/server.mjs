@@ -111,6 +111,9 @@ export async function startServer(db, port) {
           } else if (req.method === 'PATCH') {
             const set = Object.keys(body).map((k) => `${id(k)} = $${vals.push(body[k])}`)
             out = (await c.query(`update ${id(path)} t set ${set.join(', ')}${w} returning ${cols.join(', ')}`, vals)).rows
+          } else if (req.method === 'DELETE') {
+            if (!w) throw new Error('delete without a filter')
+            out = (await c.query(`delete from ${id(path)} t${w} returning ${cols.join(', ')}`, vals)).rows
           } else if (req.method === 'POST') {
             const ks = Object.keys(body)
             out = (await c.query(`insert into ${id(path)} as t (${ks.map(id).join(', ')}) values (${ks.map((k) => `$${vals.push(body[k])}`).join(', ')}) returning ${cols.join(', ')}`, vals)).rows

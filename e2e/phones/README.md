@@ -7,5 +7,6 @@ the real access rules. `server.mjs` stands in for Supabase. No maps, no outside 
 ```bash
 npm i --no-save jsdom pg          # once; needs a local Postgres 15+ (PGHOST, PGPORT, PGUSER)
 npx vite build --config e2e/phones/vite.config.mjs
-node e2e/phones/run.mjs
+node e2e/phones/run.mjs      # the ways through the app that must always work
+node e2e/phones/breaks.mjs   # weak internet, wrong input, two phones at once, a shared phone, the back button
 ```

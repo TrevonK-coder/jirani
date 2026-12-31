@@ -1,7 +1,7 @@
 import type { Session } from '@supabase/supabase-js'
 import type { LedgerTx } from '../ledger'
-import type { Item, NewShop, Order, OrderLine, OrderStatus, PaymentMethod, Rider, ShopDetails } from '../types'
-import { supabase } from './supabase'
+import type { Item, ItemEdit, NewShop, Order, OrderLine, OrderStatus, PaymentMethod, Rider, ShopDetails } from '../types'
+import { signOutHere, supabase } from './supabase'
 
 // Real orders, shops and riders in the database, for people who are signed in.
 // Everything here goes through the database rules: a customer only gets their own
@@ -57,15 +57,27 @@ export async function signInEmail(email: string, password: string): Promise<Sess
   return data.session
 }
 
-export const signOut = () => supabase.auth.signOut()
+export const signOut = signOutHere
 
 export async function saveName(userId: string, name: string) {
   if (name.trim()) await supabase.from('profiles').update({ full_name: name.trim() }).eq('id', userId)
 }
 
 /** Database and network errors in plain words. */
-export const plain = (msg: string) =>
-  /failed to fetch|networkerror|load failed|network request failed|fetch failed/i.test(msg) ? 'No connection. Check your internet and try again' : msg
+export const plain = (msg: string) => {
+  if (/failed to fetch|networkerror|load failed|network request failed|fetch failed/i.test(msg)) return 'No connection. Check your internet and try again'
+  if (/abort/i.test(msg)) return 'Jirani is not answering. Check your internet and try again'
+  if (/jwt|refresh token/i.test(msg)) return 'Your sign-in ran out. Sign out, then sign in again'
+  if (/items_price_sane|out of range/i.test(msg)) return 'That price is too high'
+  if (/items_text_length/i.test(msg)) return 'Use a shorter name'
+  if (/shops_fee_sane/i.test(msg)) return 'The delivery fee can be up to KSh 10,000'
+  if (/shops_\w+_(length|sane)/i.test(msg)) return 'One of the shop details is too long or too high'
+  if (/row-level security|permission denied/i.test(msg)) return 'That was not saved. Only the shop can change this'
+  if (/violates|constraint|invalid input|syntax/i.test(msg)) return 'That was not saved. Check what you typed and try again'
+  return msg
+}
+/** True when we can't tell whether the server got the request (no answer came back). */
+export const noAnswer = (msg: string) => /^(No connection|Jirani is not answering)/.test(plain(msg))
 
 function friendly(msg: string) {
   if (plain(msg) !== msg) return plain(msg)
@@ -200,8 +212,16 @@ export async function placeOrder(o: LiveOrderInput): Promise<Order> {
   })
   if (error) throw new Error(plain(error.message))
   const { data: row, error: e2 } = await supabase.from('orders').select(ORDER_COLUMNS).eq('id', data as string).single()
-  if (e2 || !row) throw new Error(e2?.message ?? 'Order saved, but could not be read back')
+  if (e2 || !row) throw new Error(plain(e2?.message ?? 'failed to fetch')) // saved, but no answer: the caller looks it up
   return toOrder(row as unknown as OrderRow)
+}
+
+/** The order made with this checkout key, if an earlier try did get through. */
+export async function findOrder(idempotencyKey: string): Promise<Order | null> {
+  const { data, error } = await supabase.from('orders').select(ORDER_COLUMNS).eq('idempotency_key', idempotencyKey)
+  if (error) throw new Error(plain(error.message))
+  const row = (data as unknown as OrderRow[])[0]
+  return row ? toOrder(row) : null
 }
 
 /** Moves an order along. 'assigned' without a rider means the shop delivers it itself. */
@@ -262,6 +282,9 @@ export const updateShop = (id: string, d: Partial<ShopDetails> & { isOpen?: bool
     delivery_fee_minor: d.deliveryFee === undefined ? undefined : Math.round(d.deliveryFee * 100),
     min_order_minor: d.minOrder === undefined ? undefined : Math.round(d.minOrder * 100),
     prep_mins: d.prepMins,
+    lat: d.pin?.lat,
+    lng: d.pin?.lng,
+    estate: d.estate,
     is_open: d.isOpen,
     plan: d.plan,
   }
@@ -276,11 +299,13 @@ export const addItem = (it: Omit<Item, 'id' | 'inStock'>) =>
       .select('id'),
   )
 
-export const updateItem = (id: string, d: { price?: number; inStock?: boolean }) =>
+export const removeItem = (id: string) => changed(supabase.from('items').delete().eq('id', id).select('id'))
+
+export const updateItem = (id: string, d: Partial<ItemEdit> & { inStock?: boolean }) =>
   changed(
     supabase
       .from('items')
-      .update({ price_minor: d.price === undefined ? undefined : Math.round(d.price * 100), in_stock: d.inStock })
+      .update({ name: d.name, unit: d.unit, emoji: d.emoji, section: d.section, price_minor: d.price === undefined ? undefined : Math.round(d.price * 100), in_stock: d.inStock })
       .eq('id', id)
       .select('id'),
   )

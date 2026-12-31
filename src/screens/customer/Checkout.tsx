@@ -1,6 +1,6 @@
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { streetOnly } from '../../geo'
-import { etaLabel, ksh, subtotal, useStore, validPhone } from '../../store'
+import { etaLabel, ksh, orderTotal, subtotal, useStore, validPhone } from '../../store'
 import type { PaymentMethod } from '../../types'
 import { Icon } from '../../ui/Icon'
 import { AppBar, Empty, useToast } from '../../ui/kit'
@@ -31,6 +31,11 @@ export default function Checkout({ nav }: { nav: CustomerNav }) {
   const [busy, setBusy] = useState(false)
   const [addrOpen, setAddrOpen] = useState(!p.landmark)
   const [tried, setTried] = useState(false)
+  // The button is at the bottom and the fields are above it: bring the first mistake into view.
+  const [missed, setMissed] = useState(0)
+  useEffect(() => {
+    if (missed) document.querySelector('.checkout .error, .checkout .has-error')?.scrollIntoView({ block: 'center', behavior: 'smooth' })
+  }, [missed])
   // One key per checkout: if "Place order" is tapped twice, the store returns the first order.
   const [idempotencyKey] = useState(() => `co-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`)
 
@@ -53,11 +58,14 @@ export default function Checkout({ nav }: { nav: CustomerNav }) {
   const ok = !errors.name && !errors.phone && !errors.landmark
 
   const belowMin = sub < shop.minOrder
+  const out = lines.filter((l) => store.items.find((i) => i.id === l.itemId)?.inStock === false)
   const place = () => {
     if (sent.current) return // second tap while the first is going through
     setTried(true)
     if (!ok) {
-      if (errors.landmark) setAddrOpen(true)
+      if (errors.name || errors.phone) setMissed((n) => n + 1)
+      else setAddrOpen(true)
+      toast(errors.name || errors.phone || errors.landmark, 'bell')
       return
     }
     if (real && !store.user) return setSignIn(true) // everything typed here stays
@@ -68,7 +76,9 @@ export default function Checkout({ nav }: { nav: CustomerNav }) {
       store
         .placeLiveOrder({ customer, note, tip, payment, idempotencyKey })
         .then((order) => {
-          toast(`Order ${order.id} sent to ${shop.owner}`, 'check')
+          const now = orderTotal(order)
+          if (now !== total) toast(`Order ${order.id} sent. The price changed: it is now ${ksh(now)}`, 'bell')
+          else toast(`Order ${order.id} sent to ${shop.owner}`, 'check')
           nav.afterOrder(order.id)
         })
         .catch((e: Error) => {
@@ -121,7 +131,7 @@ export default function Checkout({ nav }: { nav: CustomerNav }) {
         <div className="form">
           <label className="field">
             <span>Name</span>
-            <input value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. Faith Chebet" autoComplete="name" />
+            <input value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. Faith Chebet" autoComplete="name" maxLength={80} />
             {tried && errors.name && <small className="error">{errors.name}</small>}
           </label>
           <label className="field">
@@ -131,7 +141,7 @@ export default function Checkout({ nav }: { nav: CustomerNav }) {
           </label>
           <label className="field">
             <span>Note for {shop.owner} (optional)</span>
-            <input value={note} onChange={(e) => setNote(e.target.value)} placeholder="e.g. Please pick ripe avocados" />
+            <input value={note} onChange={(e) => setNote(e.target.value)} placeholder="e.g. Please pick ripe avocados" maxLength={300} />
           </label>
         </div>
       </section>
@@ -144,7 +154,7 @@ export default function Checkout({ nav }: { nav: CustomerNav }) {
         <p className="card-sub">100% goes to whoever brings your order.</p>
         <div className="tip-row">
           {TIPS.map((t) => (
-            <button key={t} className={`tip ${tip === t ? 'on' : ''}`} onClick={() => setTip(t)}>
+            <button key={t} className={`tip ${tip === t ? 'on' : ''}`} onClick={() => setTip(t)} aria-pressed={tip === t}>
               {t === 0 ? 'No tip' : ksh(t)}
             </button>
           ))}
@@ -203,17 +213,17 @@ export default function Checkout({ nav }: { nav: CustomerNav }) {
       </section>
 
       <div className="bottom-cta">
-        {(!shop.isOpen || belowMin) && (
-          <p className="notice">{!shop.isOpen ? `${shop.name} is closed right now.` : `The smallest order here is ${ksh(shop.minOrder)}. Add a little more.`}</p>
+        {(!shop.isOpen || out.length > 0 || belowMin) && (
+          <p className="notice">{!shop.isOpen ? `${shop.name} is closed right now.` : out.length > 0 ? `${out.map((l) => l.name).join(', ')} just sold out. Go back and take it out of the basket.` : `The smallest order here is ${ksh(shop.minOrder)}. Add a little more.`}</p>
         )}
-        <button className="btn btn-primary btn-block btn-lg" onClick={place} disabled={busy || !shop.isOpen || belowMin}>
+        <button className="btn btn-primary btn-block btn-lg" onClick={place} disabled={busy || !shop.isOpen || belowMin || out.length > 0}>
           {busy ? 'Sending…' : real && !store.user ? 'Sign in and order' : 'Place order'}
           <span>{ksh(total)}</span>
         </button>
       </div>
 
       {signIn && <SignInSheet open start="up" onClose={() => setSignIn(false)} />}
-      <AddressSheet open={addrOpen} onClose={() => setAddrOpen(false)} title="Delivery address" />
+      <AddressSheet open={addrOpen} onClose={() => setAddrOpen(false)} title="Delivery address" forOrder />
     </div>
   )
 }

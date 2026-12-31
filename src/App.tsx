@@ -1,4 +1,5 @@
-import { useState } from 'react'
+import { useLayoutEffect, useRef, useState } from 'react'
+import type { ReactNode } from 'react'
 import type { Role } from './types'
 import { Icon } from './ui/Icon'
 import type { IconName } from './ui/Icon'
@@ -6,7 +7,9 @@ import CustomerApp from './screens/customer/CustomerApp'
 import ShopApp from './screens/shop/ShopApp'
 import RiderApp from './screens/rider/RiderApp'
 import { useMode } from './mode'
-import { SignInRow } from './ui/SignIn'
+import { openLayer } from './ui/nav'
+import { OfflineBar, SignInRow } from './ui/SignIn'
+import { useStore } from './store'
 
 const ROLES: { id: Role; icon: IconName; title: string; text: string }[] = [
   { id: 'customer', icon: 'box', title: 'Order to my door', text: 'Mboga, gas, unga and more from shops near you' },
@@ -61,9 +64,24 @@ function Main({ roleKey }: { roleKey: string }) {
     window.scrollTo(0, 0)
   }
 
-  if (role === 'customer') return <CustomerApp onExit={() => choose(null)} onOpenShop={() => choose('shop')} />
-  if (role === 'shop') return <ShopApp onExit={() => choose(null)} />
-  if (role === 'rider') return <RiderApp onExit={() => choose(null)} />
+  if (role === 'customer')
+    return (
+      <Side key="customer" onExit={() => choose(null)}>
+        <CustomerApp onExit={() => choose(null)} onOpenShop={() => choose('shop')} />
+      </Side>
+    )
+  if (role === 'shop')
+    return (
+      <Side key="shop" onExit={() => choose(null)}>
+        <ShopApp onExit={() => choose(null)} />
+      </Side>
+    )
+  if (role === 'rider')
+    return (
+      <Side key="rider" onExit={() => choose(null)}>
+        <RiderApp onExit={() => choose(null)} />
+      </Side>
+    )
 
   return (
     <main className="welcome">
@@ -109,6 +127,23 @@ function Main({ roleKey }: { roleKey: string }) {
         )}
       </div>
     </main>
+  )
+}
+
+/** One side of the app: the phone's back button returns to the welcome screen. */
+function Side({ children, onExit }: { children: ReactNode; onExit: () => void }) {
+  const store = useStore()
+  const exit = useRef(onExit)
+  exit.current = onExit
+  // Before the screens inside add theirs, so this is the last thing "back" closes.
+  useLayoutEffect(() => openLayer(() => exit.current()), [])
+  // With nothing loaded yet the screens say "No connection" themselves.
+  const stale = store.offline && store.status === 'ready' && store.accountReady
+  return (
+    <div className={stale ? 'has-bar' : undefined}>
+      {stale && <OfflineBar />}
+      {children}
+    </div>
   )
 }
 

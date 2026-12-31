@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useMemo, useRef, useState } from 'react'
 import { streetOnly } from '../../geo'
 import { clock, freeShopRiders, isActive, itemCount, ksh, orderTotal, paymentLabel, rankPool, statusLabel, subtotal, timeAgo, useStore, validPhone } from '../../store'
 import type { Item, Order, OrderStatus, Shop } from '../../types'
@@ -8,6 +8,7 @@ import { AppBar, CallLink, Empty, Segmented, Sheet, Switch, useToast } from '../
 import { CATEGORIES } from '../../ui/visuals'
 import { ItemImage, photoOf } from '../../ui/ItemImage'
 import { SignInGate, Waiting } from '../../ui/SignIn'
+import { useBackCloses } from '../../ui/nav'
 import { PassCard, PassSheet } from './DayPass'
 import { OpenShopForm, SetupCard, ShopDetailsSheet } from './ShopSetup'
 
@@ -30,6 +31,7 @@ export default function ShopApp({ onExit }: { onExit: () => void }) {
   const [tab, setTab] = useState<Tab>('orders')
   const [passOpen, setPassOpen] = useState(false)
   const toast = useToast()
+  useBackCloses(creating, () => setCreating(false))
   // Real side: only this person's own shops. With just one, go straight in.
   const shop = store.myShops.find((s) => s.id === shopId) ?? (real && store.myShops.length === 1 ? store.myShops[0] : undefined)
 
@@ -271,7 +273,7 @@ function OrdersTab({ shop }: { shop: Shop }) {
         />
       ) : (
         <div className="m-orders">
-          {list.map((o) => (view === 'done' ? <DoneRow key={o.id} order={o} /> : <MerchantOrder key={o.id} order={o} />))}
+          {list.map((o) => (view === 'done' ? <DoneRow key={o.id} order={o} /> : <MerchantOrder key={o.id} order={o} onAccepted={() => fresh.length <= 1 && setView('active')} />))}
         </div>
       )}
     </div>
@@ -283,7 +285,7 @@ const NEXT_LABEL: Partial<Record<OrderStatus, string>> = {
   picked_up: 'Rider is delivering',
 }
 
-function MerchantOrder({ order }: { order: Order }) {
+function MerchantOrder({ order, onAccepted }: { order: Order; onAccepted: () => void }) {
   const store = useStore()
   const toast = useToast()
   const riders = store.riders.filter((r) => r.shopId === order.shopId && !r.removed)
@@ -295,6 +297,7 @@ function MerchantOrder({ order }: { order: Order }) {
   const shop = store.shops.find((s) => s.id === order.shopId)!
   const noFreeRider = freeShopRiders(shop, store.riders, store.orders).length === 0
   const [cancelOpen, setCancelOpen] = useState(false)
+  const [declineOpen, setDeclineOpen] = useState(false)
   // Who marks picked up and delivered: a rider with the app does it on their phone; otherwise the
   // shop does it here (it brings the order itself, or the rider has not joined with a code yet).
   const selfDelivery = order.dispatch === 'shop' && !rider && (order.status === 'assigned' || order.status === 'picked_up')
@@ -367,19 +370,17 @@ function MerchantOrder({ order }: { order: Order }) {
           <CallLink phone={order.customerPhone} label="Call" />
           <button
             className="btn btn-soft danger"
-            onClick={() => {
-              store.setStatus(order.id, 'cancelled')
-              toast(order.paymentStatus === 'paid' ? `Declined. ${ksh(orderTotal(order))} goes back to the customer` : 'Order declined', 'close')
-            }}
+            onClick={() => setDeclineOpen(true)}
           >
             Decline
           </button>
           <button
             className="btn btn-primary grow"
             disabled={waitingPay}
-            onClick={() => {
-              store.setStatus(order.id, 'accepted')
+            onClick={async () => {
+              if (!(await store.setStatus(order.id, 'accepted'))) return
               toast('Accepted. Start packing!', 'box')
+              onAccepted()
             }}
           >
             {waitingPay ? 'Waiting for M-Pesa…' : 'Accept order'}
@@ -398,9 +399,8 @@ function MerchantOrder({ order }: { order: Order }) {
               <button
                 key={r.id}
                 className={`rider-chip ${r.id === order.riderId ? 'on' : ''}`}
-                onClick={() => {
-                  store.assignRider(order.id, r.id)
-                  toast(`${r.name} is coming for the order`, 'bike')
+                onClick={async () => {
+                  if (await store.assignRider(order.id, r.id)) toast(`${r.name} is coming for the order`, 'bike')
                 }}
               >
                 <span className="avatar avatar-sm">{r.name[0]}</span>
@@ -410,9 +410,8 @@ function MerchantOrder({ order }: { order: Order }) {
             ))}
             <button
               className={`rider-chip ${selfDelivery ? 'on' : ''}`}
-              onClick={() => {
-                store.deliverMyself(order.id)
-                toast('You bring this one yourself', 'store')
+              onClick={async () => {
+                if (await store.deliverMyself(order.id)) toast('You bring this one yourself', 'store')
               }}
             >
               <span className="avatar avatar-sm">
@@ -457,10 +456,9 @@ function MerchantOrder({ order }: { order: Order }) {
           {!riderHasApp && <CallLink phone={order.customerPhone} label="Call" />}
           <button
             className={riderHasApp ? 'text-btn' : 'btn btn-primary grow'}
-            onClick={() => {
+            onClick={async () => {
               const next = order.status === 'assigned' ? 'picked_up' : 'delivered'
-              store.setStatus(order.id, next)
-              toast(next === 'picked_up' ? 'On the way. The customer can see it' : 'Delivered. Asante!', next === 'picked_up' ? 'bike' : 'check')
+              if (await store.setStatus(order.id, next)) toast(next === 'picked_up' ? 'On the way. The customer can see it' : 'Delivered. Asante!', next === 'picked_up' ? 'bike' : 'check')
             }}
           >
             {order.status === 'assigned'
@@ -492,13 +490,32 @@ function MerchantOrder({ order }: { order: Order }) {
           </button>
           <button
             className="btn btn-danger"
-            onClick={() => {
+            onClick={async () => {
               setCancelOpen(false)
-              store.setStatus(order.id, 'cancelled')
-              toast('Order cancelled', 'close')
+              if (await store.setStatus(order.id, 'cancelled')) toast('Order cancelled', 'close')
             }}
           >
             Yes, cancel
+          </button>
+        </div>
+      </Sheet>
+      <Sheet open={declineOpen} onClose={() => setDeclineOpen(false)} title="Decline this order?">
+        <p className="sheet-text">
+          {order.customerName} will see it was cancelled, and you can't take it back.
+          {order.paymentStatus === 'paid' ? ` ${ksh(orderTotal(order))} goes back to them.` : ''}
+        </p>
+        <div className="sheet-actions">
+          <button className="btn btn-soft" onClick={() => setDeclineOpen(false)}>
+            Keep order
+          </button>
+          <button
+            className="btn btn-danger"
+            onClick={async () => {
+              setDeclineOpen(false)
+              if (await store.setStatus(order.id, 'cancelled')) toast('Order declined', 'close')
+            }}
+          >
+            Yes, decline
           </button>
         </div>
       </Sheet>
@@ -528,6 +545,7 @@ function DoneRow({ order }: { order: Order }) {
 
 // ---------------- Items ----------------
 
+const MAX_PRICE = 1_000_000 // KSh; the database refuses more than 10 million
 const EMOJIS = ['🥬', '🍅', '🧅', '🥕', '🥔', '🥑', '🍌', '🥭', '🍊', '🥩', '🍗', '🥛', '🍞', '🥚', '🌽', '🍚', '🧼', '🔥', '💧', '🔨', '💡', '🔌', '🧱', '📦']
 
 function ItemsTab({ shop, addOpen, setAddOpen }: { shop: Shop; addOpen: boolean; setAddOpen: (v: boolean) => void }) {
@@ -535,6 +553,7 @@ function ItemsTab({ shop, addOpen, setAddOpen }: { shop: Shop; addOpen: boolean;
   const toast = useToast()
   const [q, setQ] = useState('')
   const [editing, setEditing] = useState<string | null>(null)
+  const [sheetFor, setSheetFor] = useState<Item | null>(null)
   const [draft, setDraft] = useState('')
 
   const items = store.items.filter((i) => i.shopId === shop.id)
@@ -542,13 +561,15 @@ function ItemsTab({ shop, addOpen, setAddOpen }: { shop: Shop; addOpen: boolean;
   const sections = useMemo(() => [...new Set(shown.map((i) => i.section))], [shown])
   const outCount = items.filter((i) => !i.inStock).length
 
-  const savePrice = (it: Item) => {
-    const n = Math.round(Number(draft))
-    if (Number.isFinite(n) && n > 0 && n !== it.price) {
-      store.setPrice(it.id, n)
-      toast(`${it.name} is now ${ksh(n)}`)
-    }
+  const open = useRef<string | null>(null) // Enter also takes the field away, which counts as leaving it: save once
+  const savePrice = async (it: Item) => {
+    if (open.current !== it.id) return
+    open.current = null
     setEditing(null)
+    const n = Math.round(Number(draft))
+    if (!draft.trim() || n === it.price) return
+    if (!Number.isFinite(n) || n <= 0 || n > MAX_PRICE) return toast('Type a price in shillings, like 50', 'bell')
+    if (await store.setPrice(it.id, n)) toast(`${it.name} is now ${ksh(n)}`)
   }
 
   return (
@@ -563,7 +584,7 @@ function ItemsTab({ shop, addOpen, setAddOpen }: { shop: Shop; addOpen: boolean;
         </button>
       </div>
       <p className="hint-line">
-        {items.length} {items.length === 1 ? 'item' : 'items'} · {outCount > 0 ? <b className="warn">{outCount} sold out</b> : 'all in stock'} · Tap a price to change it
+        {items.length} {items.length === 1 ? 'item' : 'items'} · {outCount > 0 ? <b className="warn">{outCount} sold out</b> : 'all in stock'} · Tap a name or price to change it
       </p>
 
       {sections.map((sec) => (
@@ -576,17 +597,19 @@ function ItemsTab({ shop, addOpen, setAddOpen }: { shop: Shop; addOpen: boolean;
                 <div key={it.id} className={`inv ${it.inStock ? '' : 'out'}`}>
                   <ItemImage image={photoOf(it)} emoji={it.emoji} name={it.name} className="line-pic" />
                   <div className="grow">
-                    <b>{it.name}</b>
+                    <button className="inv-name" onClick={() => setSheetFor(it)} aria-label={`Edit ${it.name}`}>
+                      {it.name}
+                    </button>
                     {editing === it.id ? (
                       <form
                         className="price-edit"
                         onSubmit={(e) => {
                           e.preventDefault()
-                          savePrice(it)
+                          void savePrice(it)
                         }}
                       >
                         <span>KSh</span>
-                        <input autoFocus inputMode="numeric" value={draft} onChange={(e) => setDraft(e.target.value)} onBlur={() => savePrice(it)} aria-label={`Price of ${it.name}`} />
+                        <input autoFocus inputMode="numeric" value={draft} onChange={(e) => setDraft(e.target.value)} onBlur={() => void savePrice(it)} aria-label={`Price of ${it.name}`} />
                         <span>/ {it.unit}</span>
                       </form>
                     ) : (
@@ -595,6 +618,7 @@ function ItemsTab({ shop, addOpen, setAddOpen }: { shop: Shop; addOpen: boolean;
                         onClick={() => {
                           setDraft(String(it.price))
                           setEditing(it.id)
+                          open.current = it.id
                         }}
                       >
                         {ksh(it.price)} / {it.unit} <Icon name="edit" size={14} />
@@ -617,25 +641,45 @@ function ItemsTab({ shop, addOpen, setAddOpen }: { shop: Shop; addOpen: boolean;
           <Empty icon="box" title="No items match" />
         ))}
 
-      <AddItemSheet open={addOpen} onClose={() => setAddOpen(false)} shop={shop} sections={[...new Set(items.map((i) => i.section))]} />
+      <Sheet open={addOpen} onClose={() => setAddOpen(false)} title="Add an item">
+        <ItemForm shop={shop} sections={[...new Set(items.map((i) => i.section))]} onDone={() => setAddOpen(false)} />
+      </Sheet>
+      <Sheet open={!!sheetFor} onClose={() => setSheetFor(null)} title="Change this item">
+        {sheetFor && <ItemForm key={sheetFor.id} item={sheetFor} shop={shop} sections={[...new Set(items.map((i) => i.section))]} onDone={() => setSheetFor(null)} />}
+      </Sheet>
     </div>
   )
 }
 
-function AddItemSheet({ open, onClose, shop, sections }: { open: boolean; onClose: () => void; shop: Shop; sections: string[] }) {
+/** Add a new item, or change or remove one that is there. */
+function ItemForm({ item, shop, sections, onDone }: { item?: Item; shop: Shop; sections: string[]; onDone: () => void }) {
   const store = useStore()
   const toast = useToast()
-  const [name, setName] = useState('')
-  const [price, setPrice] = useState('')
-  const [unit, setUnit] = useState('piece')
-  const [section, setSection] = useState(sections[0] ?? 'Other')
-  const [emoji, setEmoji] = useState(CATEGORIES[shop.category].emoji)
+  const [name, setName] = useState(item?.name ?? '')
+  const [price, setPrice] = useState(item ? String(item.price) : '')
+  const [unit, setUnit] = useState(item?.unit ?? 'piece')
+  const [section, setSection] = useState(item?.section ?? sections[0] ?? 'Other')
+  const [emoji, setEmoji] = useState(item?.emoji ?? CATEGORIES[shop.category].emoji)
+  const [sure, setSure] = useState(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
-  const ok = name.trim().length > 1 && Number(price) > 0 && unit.trim()
+  const ok = name.trim().length > 1 && Number(price) > 0 && Number(price) <= MAX_PRICE && unit.trim()
+  const save = async () => {
+    setBusy(true)
+    setError('')
+    const d = { name: name.trim().slice(0, 80), price: Number(price), unit: unit.trim().slice(0, 30), section, emoji }
+    try {
+      if (item) await store.updateItem(item.id, d)
+      else await store.addItem({ shopId: shop.id, ...d })
+      toast(item ? `${d.name} saved` : `${d.name} added`)
+      onDone()
+    } catch (e) {
+      setError((e as Error).message)
+      setBusy(false)
+    }
+  }
 
   return (
-    <Sheet open={open} onClose={onClose} title="Add an item">
       <div className="form">
         <div className="field">
           <span>Picture</span>
@@ -649,16 +693,16 @@ function AddItemSheet({ open, onClose, shop, sections }: { open: boolean; onClos
         </div>
         <label className="field">
           <span>Name</span>
-          <input value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. Kales" />
+          <input value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. Kales" maxLength={80} />
         </label>
         <div className="two">
           <label className="field">
             <span>Price (KSh)</span>
-            <input value={price} onChange={(e) => setPrice(e.target.value.replace(/[^\d]/g, ''))} inputMode="numeric" placeholder="50" />
+            <input value={price} onChange={(e) => setPrice(e.target.value.replace(/[^\d]/g, '').slice(0, 7))} inputMode="numeric" placeholder="50" />
           </label>
           <label className="field">
             <span>Per</span>
-            <input value={unit} onChange={(e) => setUnit(e.target.value)} placeholder="bunch, kg, piece" />
+            <input value={unit} onChange={(e) => setUnit(e.target.value)} placeholder="bunch, kg, piece" maxLength={30} />
           </label>
         </div>
         <div className="field">
@@ -671,30 +715,37 @@ function AddItemSheet({ open, onClose, shop, sections }: { open: boolean; onClos
             ))}
           </div>
         </div>
+        {Number(price) > MAX_PRICE && <p className="error">That price is too high. Check the zeros</p>}
         {error && <p className="error">{error}</p>}
-        <button
-          className="btn btn-primary btn-block"
-          disabled={!ok || busy}
-          onClick={async () => {
-            setBusy(true)
-            setError('')
-            try {
-              await store.addItem({ shopId: shop.id, name: name.trim(), price: Number(price), unit: unit.trim(), section, emoji })
-              toast(`${name.trim()} added`)
-              setName('')
-              setPrice('')
-              onClose()
-            } catch (e) {
-              setError((e as Error).message)
-            } finally {
-              setBusy(false)
-            }
-          }}
-        >
-          {busy ? 'Saving…' : 'Add item'}
+        <button className="btn btn-primary btn-block" disabled={!ok || busy} onClick={save}>
+          {busy ? 'Saving…' : item ? 'Save' : 'Add item'}
         </button>
+        {item &&
+          (sure ? (
+            <div className="sheet-actions">
+              <button className="btn btn-soft" onClick={() => setSure(false)}>
+                Keep it
+              </button>
+              <button
+                className="btn btn-danger"
+                disabled={busy}
+                onClick={async () => {
+                  setBusy(true)
+                  if (await store.removeItem(item.id)) {
+                    toast(`${item.name} removed`, 'trash')
+                    onDone()
+                  } else setBusy(false)
+                }}
+              >
+                Yes, remove
+              </button>
+            </div>
+          ) : (
+            <button className="text-btn danger" onClick={() => setSure(true)}>
+              Remove this item
+            </button>
+          ))}
       </div>
-    </Sheet>
   )
 }
 

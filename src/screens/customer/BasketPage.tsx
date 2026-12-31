@@ -18,7 +18,10 @@ export default function BasketPage({ nav }: { nav: CustomerNav }) {
     )
   }
 
-  const sub = subtotal(lines)
+  // The shop may run out while something sits in the basket: that line has to go before ordering.
+  const isOut = (id: string) => store.items.find((i) => i.id === id)?.inStock === false
+  const out = lines.filter((l) => isOut(l.itemId))
+  const sub = subtotal(lines.filter((l) => !isOut(l.itemId)))
   const short = Math.max(0, shop.minOrder - sub)
   const pct = Math.min(100, (sub / shop.minOrder) * 100)
 
@@ -35,7 +38,17 @@ export default function BasketPage({ nav }: { nav: CustomerNav }) {
         }
       />
 
-      {short > 0 && (
+      {out.length > 0 && (
+        <div className="card sold-out">
+          <p>
+            <b>{out.map((l) => l.name).join(', ')}</b> {out.length === 1 ? 'is' : 'are'} sold out (imeisha).
+          </p>
+          <button className="btn btn-soft btn-block" onClick={() => out.forEach((l) => store.setQty(shop.id, l.itemId, 0))}>
+            Take out {out.length === 1 ? 'this item' : 'these items'}
+          </button>
+        </div>
+      )}
+      {out.length < lines.length && short > 0 && (
         <div className="card min-order">
           <div className="row">
             <span>
@@ -50,7 +63,7 @@ export default function BasketPage({ nav }: { nav: CustomerNav }) {
 
       <div className="card lines">
         {lines.map((l) => (
-          <div className="line" key={l.itemId}>
+          <div className={`line ${isOut(l.itemId) ? 'out' : ''}`} key={l.itemId}>
             <ItemImage image={photoOf(l)} emoji={l.emoji} name={l.name} className="line-pic" />
             <div className="grow">
               <b>{l.name}</b>
@@ -81,8 +94,8 @@ export default function BasketPage({ nav }: { nav: CustomerNav }) {
       </div>
 
       <div className="bottom-cta">
-        <button className="btn btn-primary btn-block btn-lg" disabled={short > 0 || !shop.isOpen} onClick={nav.openCheckout}>
-          {shop.isOpen ? 'Go to checkout' : 'Shop is closed'}
+        <button className="btn btn-primary btn-block btn-lg" disabled={short > 0 || !shop.isOpen || out.length > 0} onClick={nav.openCheckout}>
+          {!shop.isOpen ? 'Shop is closed' : out.length > 0 ? 'Take out what is sold out first' : 'Go to checkout'}
           <span>{ksh(sub + shop.deliveryFee)}</span>
         </button>
       </div>

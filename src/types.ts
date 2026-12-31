@@ -151,4 +151,15 @@ export interface ShopDetails {
   deliveryFee: number
   minOrder: number
   prepMins: number
+  estate: string
+  pin: { lat: number; lng: number }
+}
+
+/** What a shop can change about an item. */
+export interface ItemEdit {
+  name: string
+  price: number
+  unit: string
+  emoji: string
+  section: string
 }

@@ -10,7 +10,7 @@ import type { LedgerTx } from './ledger'
 import { MARKET, commissionMinor, toMinor } from './market'
 import type { ShopPlan } from './market'
 import { DAILY_PASS, dayKey, settlePasses } from './pricing'
-import type { CustomerProfile, DayPass, Item, NewShop, Order, OrderLine, OrderStatus, PaymentMethod, Rider, Shop, ShopDetails } from './types'
+import type { CustomerProfile, DayPass, Item, ItemEdit, NewShop, Order, OrderLine, OrderStatus, PaymentMethod, Rider, Shop, ShopDetails } from './types'
 
 // What every screen talks to (the Store interface), and the DEMO version of it: made-up shops,
 // riders and orders that live only in this phone's localStorage. The demo never reads or writes
@@ -85,16 +85,19 @@ export interface Store extends State {
   saveProfile: (p: Partial<CustomerProfile>) => void
   placeOrder: (o: NewOrder) => Order | null
   // shop
-  setStatus: (orderId: string, status: OrderStatus) => void
-  assignRider: (orderId: string, riderId: string) => void
+  /** Moving an order: true only once it is really saved, so screens never say "done" too early. */
+  setStatus: (orderId: string, status: OrderStatus) => Promise<boolean>
+  assignRider: (orderId: string, riderId: string) => Promise<boolean>
   /** A small shop brings the order itself: no rider. */
-  deliverMyself: (orderId: string) => void
+  deliverMyself: (orderId: string) => Promise<boolean>
   /** No shop rider free: give the order to the best-ranked Jirani pool rider. */
   assignPool: (orderId: string) => Ranked | null
   /** M-Pesa confirmation for an order. Safe to call more than once with the same receipt. */
   confirmPayment: (orderId: string, receipt: string) => void
   toggleItem: (itemId: string) => void
-  setPrice: (itemId: string, price: number) => void
+  setPrice: (itemId: string, price: number) => Promise<boolean>
+  updateItem: (itemId: string, d: ItemEdit) => Promise<void>
+  removeItem: (itemId: string) => Promise<boolean>
   addItem: (item: Omit<Item, 'id' | 'inStock'>) => Promise<void>
   /** Returns false when the shop may not open or the change was refused. */
   toggleShopOpen: (shopId: string) => Promise<boolean>
@@ -110,7 +113,7 @@ export interface Store extends State {
   addRider: (r: Omit<Rider, 'id' | 'online'>) => Promise<string | null>
   removeRider: (riderId: string) => Promise<void>
   // rider
-  toggleRiderOnline: (riderId: string) => void
+  toggleRiderOnline: (riderId: string) => Promise<boolean>
   // demo
   resetDemo: () => void
 }
@@ -337,7 +340,7 @@ export function DemoStoreProvider({ children }: { children: ReactNode }) {
         setState((s) => ({ ...s, shops: [...s.shops, shop] }))
         return id
       },
-      updateShop: async (shopId, d) => setState((s) => ({ ...s, shops: s.shops.map((sh) => (sh.id === shopId ? { ...sh, ...d } : sh)) })),
+      updateShop: async (shopId, d) => setState((s) => ({ ...s, shops: s.shops.map((sh) => (sh.id === shopId ? { ...sh, ...d, lat: d.pin.lat, lng: d.pin.lng } : sh)) })),
       riderCode: async () => null,
       joinShop: async () => {},
       shops,
@@ -395,12 +398,19 @@ export function DemoStoreProvider({ children }: { children: ReactNode }) {
         return created
       },
 
-      setStatus: (id, status) => patchOrder(id, { status }),
-      assignRider: (id, riderId) => {
+      setStatus: async (id, status) => {
+        patchOrder(id, { status })
+        return true
+      },
+      assignRider: async (id, riderId) => {
         const r = stateRef.current.riders.find((x) => x.id === riderId)
         patchOrder(id, { riderId, status: 'assigned', dispatch: r?.shopId === POOL ? 'pool' : 'shop' })
+        return true
       },
-      deliverMyself: (id) => patchOrder(id, { riderId: undefined, status: 'assigned', dispatch: 'shop' }),
+      deliverMyself: async (id) => {
+        patchOrder(id, { riderId: undefined, status: 'assigned', dispatch: 'shop' })
+        return true
+      },
       assignPool: (id) => {
         const s = stateRef.current
         const o = s.orders.find((x) => x.id === id)
@@ -412,7 +422,15 @@ export function DemoStoreProvider({ children }: { children: ReactNode }) {
       },
       confirmPayment: confirm,
       toggleItem: (itemId) => mapItems((it) => (it.id === itemId ? { ...it, inStock: !it.inStock } : it)),
-      setPrice: (itemId, price) => mapItems((it) => (it.id === itemId ? { ...it, price } : it)),
+      setPrice: async (itemId, price) => {
+        mapItems((it) => (it.id === itemId ? { ...it, price } : it))
+        return true
+      },
+      updateItem: async (itemId, d) => mapItems((it) => (it.id === itemId ? { ...it, ...d } : it)),
+      removeItem: async (itemId) => {
+        setState((s) => ({ ...s, items: s.items.filter((i) => i.id !== itemId) }))
+        return true
+      },
       addItem: async (item) =>
         setState((s) => ({
           ...s,
@@ -473,8 +491,10 @@ export function DemoStoreProvider({ children }: { children: ReactNode }) {
         return null
       },
       removeRider: async (riderId) => setState((s) => ({ ...s, riders: s.riders.filter((r) => r.id !== riderId) })),
-      toggleRiderOnline: (riderId) =>
-        setState((s) => ({ ...s, riders: s.riders.map((r) => (r.id === riderId ? { ...r, online: !r.online } : r)) })),
+      toggleRiderOnline: async (riderId) => {
+        setState((s) => ({ ...s, riders: s.riders.map((r) => (r.id === riderId ? { ...r, online: !r.online } : r)) }))
+        return true
+      },
       resetDemo: () => setState(fresh()),
     }
   }, [state, shops, here, patchOrder, confirm])

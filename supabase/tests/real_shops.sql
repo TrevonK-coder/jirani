@@ -135,6 +135,29 @@ select remove_rider((select id from t.v where k = 'rider'));
 select t.be(:R);
 select t.ok('removed rider sees nothing', (select count(*) from riders) = 0 and (select count(*) from orders) = 0);
 
+-- ---------- What the app never sends, but anyone could ----------
+reset role;
+create function t.raw(p_key text, p_lines jsonb, p_name text default 'Test Customer', p_mark text default 'Blue gate', p_lat double precision default 0.5, p_tip bigint default 0) returns uuid language sql as $$
+  select public.place_order((select id from t.v where k = 'shop'), p_lines, 'cash', p_key, p_name, '0712345678', 'Pioneer', p_mark, p_lat, 35.27, null, p_tip) $$;
+create function t.one() returns jsonb language sql as $$ select jsonb_build_array(jsonb_build_object('item_id', (select id from t.v where k = 'item'), 'qty', 1)) $$;
+set local role authenticated;
+select t.be(:C);
+select t.refused('order with a missing list of items', $$select t.raw('raw-key-0001', null)$$, 'basket is empty');
+select t.refused('order with an empty list', $$select t.raw('raw-key-0002', '[]')$$, 'basket is empty');
+select t.refused('order without a name', $$select t.raw('raw-key-0003', t.one(), '  ')$$, 'Add your name');
+select t.refused('order without a landmark', $$select t.raw('raw-key-0004', t.one(), 'X', '')$$, 'where the rider');
+select t.refused('order with a pin in Toronto', $$select t.raw('raw-key-0005', t.one(), 'X', 'gate', 43.7)$$, 'inside Kenya');
+select t.refused('order with a pin that is not a number', $$select t.raw('raw-key-0006', t.one(), 'X', 'gate', 'NaN')$$, 'inside Kenya');
+select t.refused('order with a silly tip', $$select t.raw('raw-key-0007', t.one(), 'X', 'gate', 0.5, 100000000000)$$, 'tip is too high');
+select t.raw('raw-key-0008', t.one(), repeat('n', 5000), repeat('m', 50000));
+select t.ok('very long text is cut', (select length(customer_name) = 80 and length(landmark) = 200 from orders where idempotency_key = 'raw-key-0008'));
+select t.raw('raw-fill-000' || g, t.one()) from generate_series(1, 10 - (select count(*)::int from orders where status = 'placed')) g;
+select t.refused('an 11th order waiting for an answer', $$select t.raw('raw-key-0009', t.one())$$, '10 orders waiting');
+select t.ok('the same key still gives the first order back', t.raw('raw-key-0008', t.one()) = (select id from orders where idempotency_key = 'raw-key-0008'));
+select set_order_status((select id from orders where idempotency_key = 'raw-key-0008'), 'cancelled');
+select t.ok('cancelling one makes room', t.raw('raw-key-0010', t.one()) is not null);
+select count(set_order_status(id, 'cancelled')) from orders where status = 'placed';
+
 -- ---------- Demo shops ----------
 reset role;
 insert into t.v select 'demo', id from shops where slug = 'shop-chebet';

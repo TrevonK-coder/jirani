@@ -5,6 +5,9 @@ import { Icon } from './Icon'
 import type { IconName } from './Icon'
 import { AppBar, Empty, Sheet, useToast } from './kit'
 
+// Codes by SMS need a sender set up in Supabase first (docs/BACKEND.md). Until then the choice is hidden.
+const PHONE_SIGN_IN = false
+
 const validEmail = (e: string) => /^[^@\s]+@[^@\s]+\.[^@\s]{2,}$/.test(e.trim())
 
 /**
@@ -127,16 +130,18 @@ export function SignInSheet({ open, onClose, start = 'in' }: { open: boolean; on
           >
             {mode === 'in' ? 'New here? Create an account' : 'Already have an account? Sign in'}
           </button>
-          <button
-            type="button"
-            className="text-btn"
-            onClick={() => {
-              setWay('phone')
-              setError('')
-            }}
-          >
-            Use a phone number instead
-          </button>
+          {PHONE_SIGN_IN && (
+            <button
+              type="button"
+              className="text-btn"
+              onClick={() => {
+                setWay('phone')
+                setError('')
+              }}
+            >
+              Use a phone number instead
+            </button>
+          )}
         </form>
       ) : (
         <div className="form">
@@ -248,6 +253,17 @@ export function Waiting() {
         </button>
       }
     />
+  )
+}
+
+/** The internet dropped while the app was in use: what is on screen may be old. */
+export function OfflineBar() {
+  const store = useStore()
+  return (
+    <div className="demo-bar offline-bar" role="status">
+      <span>No connection. This may be out of date</span>
+      <button onClick={store.retry}>Try again</button>
+    </div>
   )
 }
 

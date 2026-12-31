@@ -9,6 +9,7 @@ import { RouteMap } from '../../ui/Map'
 import { streetOnly } from '../../geo'
 import { DirectionsButton } from '../../ui/Directions'
 import { SignInGate, Waiting } from '../../ui/SignIn'
+import { useBackCloses } from '../../ui/nav'
 
 
 export default function RiderApp({ onExit }: { onExit: () => void }) {
@@ -33,6 +34,7 @@ export default function RiderApp({ onExit }: { onExit: () => void }) {
     }
     setRiderId(id)
   }
+  useBackCloses(joining, () => setJoining(false))
   // Real side: only the places this person holds. With just one, go straight in.
   const rider = store.myRiders.find((r) => r.id === riderId) ?? (real && store.myRiders.length === 1 ? store.myRiders[0] : undefined)
 
@@ -125,9 +127,9 @@ export default function RiderApp({ onExit }: { onExit: () => void }) {
           </div>
           <Switch
             on={rider.online}
-            onChange={() => {
-              store.toggleRiderOnline(rider.id)
-              toast(rider.online ? 'You are offline' : 'You are online', 'power')
+            onChange={async () => {
+              const was = rider.online
+              if (await store.toggleRiderOnline(rider.id)) toast(was ? 'You are offline' : 'You are online', 'power')
             }}
             label="Online"
           />
@@ -313,9 +315,8 @@ function Job({ order }: { order: Order }) {
         {!pickedUp ? (
           <button
             className="btn btn-primary btn-lg grow"
-            onClick={() => {
-              store.setStatus(order.id, 'picked_up')
-              toast('Picked up. Customer notified', 'bike')
+            onClick={async () => {
+              if (await store.setStatus(order.id, 'picked_up')) toast('Picked up. Customer notified', 'bike')
             }}
           >
             I've picked it up
@@ -323,9 +324,8 @@ function Job({ order }: { order: Order }) {
         ) : (
           <button
             className="btn btn-primary btn-lg grow"
-            onClick={() => {
-              store.setStatus(order.id, 'delivered')
-              toast(`Delivered! +${ksh(order.deliveryFee + (order.tip || 0))}`, 'check')
+            onClick={async () => {
+              if (await store.setStatus(order.id, 'delivered')) toast(`Delivered! +${ksh(order.deliveryFee + (order.tip || 0))}`, 'check')
             }}
           >
             <Icon name="check" size={20} stroke={2.5} /> Mark as delivered

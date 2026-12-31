@@ -7,6 +7,7 @@ import { Icon } from '../../ui/Icon'
 import { AppBar, CallLink, Empty, Sheet, useToast } from '../../ui/kit'
 import { ItemImage, photoOf } from '../../ui/ItemImage'
 import { RouteMap, useRoute } from '../../ui/Map'
+import { Waiting } from '../../ui/SignIn'
 import type { CustomerNav } from './CustomerApp'
 
 const STEPS: { status: OrderStatus; label: string }[] = [
@@ -34,7 +35,13 @@ export default function Tracking({ orderId, nav }: { orderId: string; nav: Custo
   const shop = store.shops.find((s) => s.id === order?.shopId)
   const route = useRoute(shop ?? store.here, order?.pin ?? store.here)
   const now = useNow(order?.status === 'picked_up')
-  if (!order || !shop) return <Empty icon="receipt" title="Order not found" />
+  if (!order || !shop)
+    return (
+      <>
+        <AppBar title="Your order" onBack={nav.back} />
+        {store.status !== 'ready' || !store.accountReady ? <Waiting /> : <Empty icon="receipt" title="Order not found" />}
+      </>
+    )
 
   const rider = store.riders.find((r) => r.id === order.riderId)
   const at = STEPS.findIndex((s) => s.status === order.status)
@@ -57,17 +64,17 @@ export default function Tracking({ orderId, nav }: { orderId: string; nav: Custo
     const next: Partial<Record<OrderStatus, () => void>> = {
       placed: () => {
         if (order.paymentStatus === 'pending') toast('Waiting for the M-Pesa confirmation…', 'clock')
-        else store.setStatus(order.id, 'accepted')
+        else void store.setStatus(order.id, 'accepted')
       },
       accepted: () => {
         // Shop rider first; if none is free, the Jirani pool.
         const r = freeShopRiders(shop, store.riders, store.orders)[0]
-        if (r) store.assignRider(order.id, r.id)
+        if (r) void store.assignRider(order.id, r.id)
         else if (store.assignPool(order.id)) toast(`${shop.owner}'s riders are busy. A Jirani rider is coming`, 'bike')
         else toast('No rider is free right now', 'bike')
       },
-      assigned: () => store.setStatus(order.id, 'picked_up'),
-      picked_up: () => store.setStatus(order.id, 'delivered'),
+      assigned: () => void store.setStatus(order.id, 'picked_up'),
+      picked_up: () => void store.setStatus(order.id, 'delivered'),
     }
     next[order.status]?.()
   }
@@ -285,10 +292,9 @@ export default function Tracking({ orderId, nav }: { orderId: string; nav: Custo
           </button>
           <button
             className="btn btn-danger"
-            onClick={() => {
-              store.setStatus(order.id, 'cancelled')
+            onClick={async () => {
               setCancelOpen(false)
-              toast('Order cancelled', 'close')
+              if (await store.setStatus(order.id, 'cancelled')) toast('Order cancelled', 'close')
             }}
           >
             Yes, cancel
