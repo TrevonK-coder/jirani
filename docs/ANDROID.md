@@ -85,3 +85,9 @@ cd android && ./gradlew assembleDebug    # → app/build/outputs/apk/debug/app-d
   code, and the rider app's background GPS.
 - **iPhone:** TestFlight (Apple developer account, US$99/year), built on a Mac or a macOS
   GitHub runner.
+
+## Known: the phone's Back button (31 Dec 2026)
+
+In the Android app, Back closes the keyboard, then leaves the app from any screen. In a browser, Back closes the
+open sheet or screen, as it should. The web side is ready (`src/ui/nav.ts`); the app needs a few lines in
+`MainActivity` that hand Back to the page first. That means a new app file, so it waits until one is needed anyway.

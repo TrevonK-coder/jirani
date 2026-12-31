@@ -21,6 +21,7 @@ project ref `kupjwgpyhmosujuugsoj`). It is separate from the other Glad To Build
 | `20261227220000_signup.sql` | Limits how fast new accounts can be made. |
 | `20261231020000_real_shops.sql` | Anyone signed in can open their own shop; riders join with a one-time code; a shop can deliver by itself; refusals say why. Marks the made-up shops and riders as `demo`. |
 | `20261231020100_hide_demo.sql` | Hides demo shops, items and riders from the app and refuses orders to them. Nothing is deleted. |
+| `20261231060000_order_checks.sql` | `place_order` refuses an empty item list, no name or landmark, a pin outside Kenya and a silly tip, and allows 10 waiting orders per person. Live since 31 Dec 2026. |
 
 ### Access rules (first version, for Felix to review)
 
@@ -77,6 +78,8 @@ signed-in person owns, and everyone can open their own.
   (signed-out visitor, merchant, customer, rider, stranger; demo rows; every refusal).
 - `e2e/phones/` runs the real app on several simulated phones against those same rules: an old phone that still
   has the demo saved, one person doing everything alone, three people, cancelling, no connection, and the demo.
+- `e2e/phones/breaks.mjs` tries to break it: weak internet, wrong input, two phones at once, a shared phone.
+  Neither has the live push of changes between phones, so that is only checked by the app asking again.
 
 ## Accounts: sign up and sign in
 
